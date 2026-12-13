@@ -1,11 +1,35 @@
 # macOS
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Editors & IDEs
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*.swo
+*.sw?
+*~
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs
+logs/
+*.log
 
 # Local dev stack runtime state (scripts/dev-stack.sh)
 .dev-stack/
 
 # Local agent settings & ad-hoc session cookies
-.claude/settings.local.json
-*/.claude/settings.local.json
-cookies.txt
-*/cookies.txt
+**/.claude/settings.local.json
+**/cookies.txt

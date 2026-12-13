@@ -1,8 +1,16 @@
+# Haskell / Stack / Cabal / GHC
 .stack-work/
 dist-newstyle/
 *.cabal
-# local config holds the DB password
+cabal.project.local*
+.ghc.environment.*
+*.hi
+*.o
+*.tix
+.hpc/
+
+# Local config holds the DB password
 application.conf
-# built React SPA copied here during container deploys
+
+# Built React SPA staged here during container deploys (scripts/deploy-gcp.sh)
 public/
-.DS_Store

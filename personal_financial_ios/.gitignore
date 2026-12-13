@@ -1,11 +1,17 @@
-# Xcode
+# Xcode & SwiftPM
 xcuserdata/
 *.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
 DerivedData/
 build/
 .build/
 .swiftpm/
-Packages/PersonalFinancialKit/.build/
 
-# macOS
-.DS_Store
+# Local SweetPad BSP configuration (contains machine-specific absolute paths)
+buildServer.json
