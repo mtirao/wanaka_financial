@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Local dev stack runtime state (scripts/dev-stack.sh)
+.dev-stack/
+
+# Local agent settings & ad-hoc session cookies
+.claude/settings.local.json
+*/.claude/settings.local.json
+cookies.txt
+*/cookies.txt

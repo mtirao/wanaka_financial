@@ -1,0 +1,41 @@
+{
+  "name": "personal_financial",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "stack:start": "../scripts/dev-stack.sh start",
+    "stack:stop": "../scripts/dev-stack.sh stop",
+    "stack:restart": "../scripts/dev-stack.sh restart",
+    "stack:status": "../scripts/dev-stack.sh status",
+    "deploy:gcp": "../scripts/deploy-gcp.sh"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.10",
+    "@tanstack/react-query": "^5.108.4",
+    "axios": "^1.21.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.85.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "react-router-dom": "^7.18.7",
+    "tailwind-merge": "^3.7.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "oxlint": "^1.94.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}

@@ -1,0 +1,111 @@
+# XcodeGen spec — regenerate the project after adding/removing files:
+#   xcodegen generate
+#
+# One multiplatform app target: iPhone + iPad (iOS destination, device families 1,2) and a
+# native macOS app (SwiftUI on AppKit, not Catalyst). Platform-only code uses `#if os(iOS)` /
+# `#if os(macOS)`; iPhone/iPad-only view modifiers go through Support/PlatformCompat.swift.
+name: PersonalFinancial
+options:
+  bundleIdPrefix: com.mtirao
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+packages:
+  PersonalFinancialKit:
+    path: Packages/PersonalFinancialKit
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: E5YV4NK229     # automatic signing (iOS devices, macOS)
+
+targets:
+  PersonalFinancial:
+    type: application
+    platform: auto
+    supportedDestinations: [iOS, macOS]
+    deploymentTarget:
+      iOS: "17.0"
+      macOS: "14.0"
+    sources:
+      - path: PersonalFinancial
+    dependencies:
+      - package: PersonalFinancialKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mtirao.PersonalFinancial
+        PRODUCT_NAME: PersonalFinancial
+        TARGETED_DEVICE_FAMILY: "1,2"          # iPhone, iPad
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+        # macOS: sandboxed (needed for the Mac App Store) with outgoing connections allowed,
+        # hardened runtime.
+        ENABLE_APP_SANDBOX[sdk=macosx*]: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]: YES
+        ENABLE_HARDENED_RUNTIME[sdk=macosx*]: YES
+        # Backend API root (wanaka_personal_financial); the Simulator and the Mac app reach
+        # the Mac's backend as localhost.
+        PF_SERVER_URL: http://localhost:4000/api
+    info:
+      path: PersonalFinancial/Info.plist
+      properties:
+        CFBundleDisplayName: Expenses
+        PFServerURL: $(PF_SERVER_URL)
+        LSApplicationCategoryType: public.app-category.finance
+        UILaunchStoryboardName: LaunchScreen
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        # iPhone: portrait. iPad: every orientation (needed for Split View / Stage Manager).
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Plain-HTTP access to the dev backend on localhost / *.local only (iOS and macOS).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Connects to your Personal Financial server on this network.
+        NSLocationWhenInUseUsageDescription: Optionally centers the store map picker near your current location.
+        # Home Screen quick action (long-press the icon)
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: com.mtirao.PersonalFinancial.addExpense
+            UIApplicationShortcutItemTitle: Add expense
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeAdd
+
+  # UI tests run on the iPhone/iPad simulator only for now.
+  PersonalFinancialUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: PersonalFinancialUITests
+    dependencies:
+      - target: PersonalFinancial
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mtirao.PersonalFinancialUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+
+schemes:
+  PersonalFinancial:
+    build:
+      targets:
+        PersonalFinancial: all
+        PersonalFinancialUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - PersonalFinancialUITests

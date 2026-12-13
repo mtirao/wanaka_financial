@@ -1,0 +1,8 @@
+.stack-work/
+dist-newstyle/
+*.cabal
+# local config holds the DB password
+application.conf
+# built React SPA copied here during container deploys
+public/
+.DS_Store

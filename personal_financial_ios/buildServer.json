@@ -1,0 +1,19 @@
+{
+  "argv": [
+    "/opt/homebrew/bin/sweetpad",
+    "bsp",
+    "serve",
+    "--project",
+    "/Users/mtirao/Workspace/wanaka/financial/personal_financial_ios/PersonalFinancial.xcodeproj"
+  ],
+  "bspVersion": "2.2.0",
+  "languages": [
+    "swift",
+    "objective-c",
+    "objective-cpp",
+    "c",
+    "cpp"
+  ],
+  "name": "sweetpad",
+  "version": "0.1.36"
+}
