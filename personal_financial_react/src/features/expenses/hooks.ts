@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { NET_WORTH_KEY } from '@/features/assets/hooks'
 import { expensesApi } from './api'
 import type { ExpenseInput } from './types'
 
@@ -18,7 +19,10 @@ export function useExpenses(from: string, to: string) {
 
 function useInvalidateExpenses() {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+  return () => {
+    queryClient.invalidateQueries({ queryKey: expenseKeys.all })
+    queryClient.invalidateQueries({ queryKey: NET_WORTH_KEY })
+  }
 }
 
 export function useCreateExpense() {

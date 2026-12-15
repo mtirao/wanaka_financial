@@ -955,6 +955,8 @@ extension Components {
             public var assets: Swift.Double
             /// - Remark: Generated from `#/components/schemas/NetWorthPoint/date`.
             public var date: Components.Schemas.Day
+            /// - Remark: Generated from `#/components/schemas/NetWorthPoint/expenses`.
+            public var expenses: Swift.Double
             /// - Remark: Generated from `#/components/schemas/NetWorthPoint/liabilities`.
             public var liabilities: Swift.Double
             /// - Remark: Generated from `#/components/schemas/NetWorthPoint/netWorth`.
@@ -964,22 +966,26 @@ extension Components {
             /// - Parameters:
             ///   - assets:
             ///   - date:
+            ///   - expenses:
             ///   - liabilities:
             ///   - netWorth:
             public init(
                 assets: Swift.Double,
                 date: Components.Schemas.Day,
+                expenses: Swift.Double,
                 liabilities: Swift.Double,
                 netWorth: Swift.Double
             ) {
                 self.assets = assets
                 self.date = date
+                self.expenses = expenses
                 self.liabilities = liabilities
                 self.netWorth = netWorth
             }
             public enum CodingKeys: String, CodingKey {
                 case assets
                 case date
+                case expenses
                 case liabilities
                 case netWorth
             }
@@ -994,6 +1000,8 @@ extension Components {
             public var byCategory: [Components.Schemas.CategoryTotal]
             /// - Remark: Generated from `#/components/schemas/NetWorthSummary/currency`.
             public var currency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/NetWorthSummary/expenseCount`.
+            public var expenseCount: Swift.Int
             /// - Remark: Generated from `#/components/schemas/NetWorthSummary/fx`.
             public var fx: Components.Schemas.FxInfo
             /// - Remark: Generated from `#/components/schemas/NetWorthSummary/history`.
@@ -1006,6 +1014,8 @@ extension Components {
             public var netWorth: Swift.Double
             /// - Remark: Generated from `#/components/schemas/NetWorthSummary/totalAssets`.
             public var totalAssets: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/NetWorthSummary/totalExpenses`.
+            public var totalExpenses: Swift.Double
             /// - Remark: Generated from `#/components/schemas/NetWorthSummary/totalLiabilities`.
             public var totalLiabilities: Swift.Double
             /// Creates a new `NetWorthSummary`.
@@ -1015,36 +1025,42 @@ extension Components {
             ///   - assetCount:
             ///   - byCategory:
             ///   - currency:
+            ///   - expenseCount:
             ///   - fx:
             ///   - history:
             ///   - liabilityCount:
             ///   - missingRates:
             ///   - netWorth:
             ///   - totalAssets:
+            ///   - totalExpenses:
             ///   - totalLiabilities:
             public init(
                 asOf: Components.Schemas.Day? = nil,
                 assetCount: Swift.Int,
                 byCategory: [Components.Schemas.CategoryTotal],
                 currency: Swift.String,
+                expenseCount: Swift.Int,
                 fx: Components.Schemas.FxInfo,
                 history: [Components.Schemas.NetWorthPoint],
                 liabilityCount: Swift.Int,
                 missingRates: [Swift.String],
                 netWorth: Swift.Double,
                 totalAssets: Swift.Double,
+                totalExpenses: Swift.Double,
                 totalLiabilities: Swift.Double
             ) {
                 self.asOf = asOf
                 self.assetCount = assetCount
                 self.byCategory = byCategory
                 self.currency = currency
+                self.expenseCount = expenseCount
                 self.fx = fx
                 self.history = history
                 self.liabilityCount = liabilityCount
                 self.missingRates = missingRates
                 self.netWorth = netWorth
                 self.totalAssets = totalAssets
+                self.totalExpenses = totalExpenses
                 self.totalLiabilities = totalLiabilities
             }
             public enum CodingKeys: String, CodingKey {
@@ -1052,12 +1068,14 @@ extension Components {
                 case assetCount
                 case byCategory
                 case currency
+                case expenseCount
                 case fx
                 case history
                 case liabilityCount
                 case missingRates
                 case netWorth
                 case totalAssets
+                case totalExpenses
                 case totalLiabilities
             }
         }

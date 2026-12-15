@@ -13,12 +13,14 @@ import JsonOptions (jsonOptions, schemaOptions)
 
 data NetWorthSummary = NetWorthSummary
   { currency :: Text,
-    asOf :: Maybe Day, -- ^ latest valuation date; null when there are none
+    asOf :: Maybe Day, -- ^ latest valuation or expense date; null when there are none
     totalAssets :: Double,
     totalLiabilities :: Double,
+    totalExpenses :: Double,
     netWorth :: Double,
     assetCount :: Int,
     liabilityCount :: Int,
+    expenseCount :: Int,
     byCategory :: [CategoryTotal], -- ^ largest value first
     history :: [NetWorthPoint], -- ^ oldest first
     missingRates :: [Text], -- ^ currencies without a rate; their items are left out
@@ -38,6 +40,7 @@ data NetWorthPoint = NetWorthPoint
   { date :: Day,
     assets :: Double,
     liabilities :: Double,
+    expenses :: Double,
     netWorth :: Double
   }
   deriving stock (Eq, Show, Generic)

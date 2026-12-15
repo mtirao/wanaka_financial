@@ -558,6 +558,7 @@ extension NetWorthSummary {
                 date: $0.date,
                 assets: Decimal(apiNumber: $0.assets),
                 liabilities: Decimal(apiNumber: $0.liabilities),
+                expenses: Decimal(apiNumber: $0.expenses),
                 netWorth: Decimal(apiNumber: $0.netWorth)
             )
         }
@@ -566,9 +567,11 @@ extension NetWorthSummary {
             asOf: dto.asOf,
             totalAssets: Decimal(apiNumber: dto.totalAssets),
             totalLiabilities: Decimal(apiNumber: dto.totalLiabilities),
+            totalExpenses: Decimal(apiNumber: dto.totalExpenses),
             netWorth: Decimal(apiNumber: dto.netWorth),
             assetCount: dto.assetCount,
             liabilityCount: dto.liabilityCount,
+            expenseCount: dto.expenseCount,
             byCategory: categories,
             history: points,
             missingRates: dto.missingRates,

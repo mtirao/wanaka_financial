@@ -44,14 +44,16 @@ import Testing
             asOf: "2026-12-01",
             totalAssets: 1200,
             totalLiabilities: 200,
-            netWorth: 1000,
+            totalExpenses: 100,
+            netWorth: 900,
             assetCount: 1,
             liabilityCount: 1,
+            expenseCount: 2,
             byCategory: [],
             history: [
-                NetWorthPoint(date: "2026-01-15", assets: 500, liabilities: 100, netWorth: 400),
-                NetWorthPoint(date: "2026-08-10", assets: 800, liabilities: 200, netWorth: 600),
-                NetWorthPoint(date: "2026-11-20", assets: 1200, liabilities: 200, netWorth: 1000),
+                NetWorthPoint(date: "2026-01-15", assets: 500, liabilities: 100, expenses: 25, netWorth: 375),
+                NetWorthPoint(date: "2026-08-10", assets: 800, liabilities: 200, expenses: 50, netWorth: 550),
+                NetWorthPoint(date: "2026-11-20", assets: 1200, liabilities: 200, expenses: 100, netWorth: 900),
             ],
             missingRates: [],
             fx: FxInfo(asOf: "2026-12-06", source: "test")
@@ -59,7 +61,8 @@ import Testing
 
         let threeMonths = summary.sliceHistory(range: .threeMonths, today: today)
         #expect(threeMonths.map(\.date) == ["2026-09-06", "2026-11-20"])
-        #expect(threeMonths.first?.netWorth == 600)
+        #expect(threeMonths.first?.expenses == 50)
+        #expect(threeMonths.first?.netWorth == 550)
         #expect(summary.sliceHistory(range: .all, today: today).count == 3)
     }
 }
@@ -185,7 +188,7 @@ import Testing
     @Test func assetsValuationsAndNetWorthRoundTrip() async throws {
         let assetJson = #"{"id":"a1","kind":"asset","name":"Savings","category":"bank_account","currency":"USD","notes":null,"currentValue":1250.5,"currentValueDate":"2026-12-01","previousValue":1000,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:00:00Z"}"#
         let valJson = #"{"id":"v1","assetId":"a1","value":1250.5,"valuedAt":"2026-12-01","note":"Monthly","createdAt":"2026-12-01T10:00:00Z"}"#
-        let nwJson = #"{"currency":"USD","asOf":"2026-12-01","totalAssets":1250.5,"totalLiabilities":250,"netWorth":1000.5,"assetCount":1,"liabilityCount":1,"byCategory":[{"kind":"asset","category":"bank_account","value":1250.5,"count":1}],"history":[{"date":"2026-12-01","assets":1250.5,"liabilities":250,"netWorth":1000.5}],"missingRates":[],"fx":{"asOf":"2026-12-06","source":"test"}}"#
+        let nwJson = #"{"currency":"USD","asOf":"2026-12-01","totalAssets":1250.5,"totalLiabilities":250,"totalExpenses":125.25,"netWorth":875.25,"assetCount":1,"liabilityCount":1,"expenseCount":2,"byCategory":[{"kind":"asset","category":"bank_account","value":1250.5,"count":1}],"history":[{"date":"2026-12-01","assets":1250.5,"liabilities":250,"expenses":125.25,"netWorth":875.25}],"missingRates":[],"fx":{"asOf":"2026-12-06","source":"test"}}"#
 
         stub.respond { req in
             switch (req.httpMethod, req.url!.path) {
@@ -202,7 +205,10 @@ import Testing
         }
 
         let nw = try await api.netWorth(currency: "USD")
-        #expect(nw.netWorth == Decimal(string: "1000.5"))
+        #expect(nw.totalExpenses == Decimal(string: "125.25"))
+        #expect(nw.expenseCount == 2)
+        #expect(nw.netWorth == Decimal(string: "875.25"))
+        #expect(nw.history.first?.expenses == Decimal(string: "125.25"))
         #expect(nw.byCategory.first?.category == .bankAccount)
 
         let list = try await api.assets(kind: .asset)

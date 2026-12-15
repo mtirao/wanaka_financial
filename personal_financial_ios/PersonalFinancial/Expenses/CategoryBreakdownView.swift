@@ -78,9 +78,17 @@ struct ExpenseRow: View {
             } else {
                 HStack(spacing: 12) {
                     CategoryIcon(category: expense.category)
-                    Text(expense.category.label)
-                        .font(.body.weight(.medium))
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading) {
+                        Text(expense.category.label)
+                            .font(.body.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let description = expense.description {
+                            Text(description)
+                                .font(.caption)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .foregroundColor(Color.brand)
+                        }
+                    }
                     Spacer(minLength: 8)
                     Text(expense.amount.money(expense.currency))
                         .font(.body.weight(.semibold))

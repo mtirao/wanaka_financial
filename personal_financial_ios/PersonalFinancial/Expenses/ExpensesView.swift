@@ -214,7 +214,8 @@ struct ExpensesView: View {
             }
             .overlay(alignment: .bottom) { addButton }
             .overlay(alignment: .top) { toastView }
-            .onReceive(NotificationCenter.default.publisher(for: .expensesDidChange)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: .expensesDidChange)) { notification in
+                guard (notification.object as AnyObject?) !== model else { return }
                 Task { await model.load() }
             }
             .onChange(of: quickActions.pending) { openRequestedAction() }

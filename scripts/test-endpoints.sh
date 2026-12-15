@@ -596,9 +596,9 @@ assert_jq '.base == "ZZZ" and (.rates | length) == 0' "unknown FX base returns e
 
 req_auth "$COOKIE_JAR" GET "/api/net-worth"
 assert_status 200 "GET /api/net-worth (default USD)"
-# 6500 USD + (920 EUR / 0.92 = 1000 USD) = 7500 assets; 2000 liabilities; netWorth = 5500; ZZZ missing
-assert_jq '.currency == "USD" and .totalAssets == 7500 and .totalLiabilities == 2000 and .netWorth == 5500 and .assetCount == 2 and .liabilityCount == 1 and .missingRates == ["ZZZ"] and (.history | length) == 2' \
-  "GET /api/net-worth aggregates assets, liabilities, FX, history, and missingRates"
+# 6500 USD + (920 EUR / 0.92 = 1000 USD) = 7500 assets; 2000 liabilities; 55.25 + 12.00 = 67.25 expenses; netWorth = 5432.75; ZZZ missing
+assert_jq '.currency == "USD" and .totalAssets == 7500 and .totalLiabilities == 2000 and .totalExpenses == 67.25 and .netWorth == 5432.75 and .assetCount == 2 and .liabilityCount == 1 and .expenseCount == 2 and .missingRates == ["ZZZ"] and (.history | length) == 4' \
+  "GET /api/net-worth aggregates assets, liabilities, expenses, FX, history, and missingRates"
 
 req_auth "$COOKIE_JAR" GET "/api/net-worth?currency=EUR"
 assert_status 200 "GET /api/net-worth?currency=EUR"

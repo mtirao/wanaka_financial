@@ -641,6 +641,10 @@
                     "date": {
                         "$ref": "#/components/schemas/Day"
                     },
+                    "expenses": {
+                        "format": "double",
+                        "type": "number"
+                    },
                     "liabilities": {
                         "format": "double",
                         "type": "number"
@@ -654,6 +658,7 @@
                     "date",
                     "assets",
                     "liabilities",
+                    "expenses",
                     "netWorth"
                 ],
                 "type": "object"
@@ -676,6 +681,11 @@
                     },
                     "currency": {
                         "type": "string"
+                    },
+                    "expenseCount": {
+                        "maximum": 9223372036854775807,
+                        "minimum": -9223372036854775808,
+                        "type": "integer"
                     },
                     "fx": {
                         "$ref": "#/components/schemas/FxInfo"
@@ -705,6 +715,10 @@
                         "format": "double",
                         "type": "number"
                     },
+                    "totalExpenses": {
+                        "format": "double",
+                        "type": "number"
+                    },
                     "totalLiabilities": {
                         "format": "double",
                         "type": "number"
@@ -714,9 +728,11 @@
                     "currency",
                     "totalAssets",
                     "totalLiabilities",
+                    "totalExpenses",
                     "netWorth",
                     "assetCount",
                     "liabilityCount",
+                    "expenseCount",
                     "byCategory",
                     "history",
                     "missingRates",

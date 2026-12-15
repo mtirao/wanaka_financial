@@ -8,7 +8,7 @@ import type { Expense } from './types'
 
 const STORAGE_KEY = 'pf.mock.expenses'
 
-function load(): Expense[] {
+export function loadExpenses(): Expense[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) return JSON.parse(raw) as Expense[]
@@ -16,6 +16,10 @@ function load(): Expense[] {
     // fall through to an empty list
   }
   return []
+}
+
+function load(): Expense[] {
+  return loadExpenses()
 }
 
 function save(expenses: Expense[]) {

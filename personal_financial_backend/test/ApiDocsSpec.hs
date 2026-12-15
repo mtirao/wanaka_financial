@@ -211,11 +211,13 @@ spec = describe "ApiDocs (OpenAPI 3 specification)" $ do
             asOf = Just day,
             totalAssets = 5000,
             totalLiabilities = 1000,
-            netWorth = 4000,
+            totalExpenses = 250,
+            netWorth = 3750,
             assetCount = 1,
             liabilityCount = 1,
+            expenseCount = 2,
             byCategory = [CategoryTotal KindAsset "cash" 5000 1],
-            history = [NetWorthPoint day 5000 1000 4000],
+            history = [NetWorthPoint day 5000 1000 250 3750],
             missingRates = [],
             fx = FxInfo day "sample"
           }

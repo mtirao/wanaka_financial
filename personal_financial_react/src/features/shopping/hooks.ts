@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { NET_WORTH_KEY } from '@/features/assets/hooks'
 import { expenseKeys } from '@/features/expenses/hooks'
 import { shoppingApi } from './api'
 import type {
@@ -123,6 +124,7 @@ export function useUpdateShoppingList(id: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: shoppingKeys.allLists })
       qc.invalidateQueries({ queryKey: expenseKeys.all })
+      qc.invalidateQueries({ queryKey: NET_WORTH_KEY })
     },
   })
 }
@@ -135,6 +137,7 @@ export function useDeleteShoppingList() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: shoppingKeys.allLists })
       qc.invalidateQueries({ queryKey: expenseKeys.all })
+      qc.invalidateQueries({ queryKey: NET_WORTH_KEY })
     },
   })
 }
@@ -147,6 +150,7 @@ export function useCompleteShoppingList(id: string) {
       qc.invalidateQueries({ queryKey: shoppingKeys.allLists })
       qc.invalidateQueries({ queryKey: shoppingKeys.allProducts })
       qc.invalidateQueries({ queryKey: expenseKeys.all })
+      qc.invalidateQueries({ queryKey: NET_WORTH_KEY })
     },
   })
 }
@@ -166,6 +170,7 @@ export function useAddShoppingItem(listId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: shoppingKeys.allLists })
       qc.invalidateQueries({ queryKey: expenseKeys.all })
+      qc.invalidateQueries({ queryKey: NET_WORTH_KEY })
     },
   })
 }
@@ -179,6 +184,7 @@ export function usePatchShoppingItem(listId: string) {
       qc.invalidateQueries({ queryKey: shoppingKeys.allLists })
       qc.invalidateQueries({ queryKey: shoppingKeys.allProducts })
       qc.invalidateQueries({ queryKey: expenseKeys.all })
+      qc.invalidateQueries({ queryKey: NET_WORTH_KEY })
     },
   })
 }
@@ -190,6 +196,7 @@ export function useDeleteShoppingItem(listId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: shoppingKeys.allLists })
       qc.invalidateQueries({ queryKey: expenseKeys.all })
+      qc.invalidateQueries({ queryKey: NET_WORTH_KEY })
     },
   })
 }

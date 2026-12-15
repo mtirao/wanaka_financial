@@ -4,10 +4,11 @@ import type { AssetCategory, AssetKind } from '@/features/assets/types'
 import { mockNetWorthApi } from './mockApi'
 
 export interface NetWorthPoint {
-  /** YYYY-MM-DD — one point per date on which any valuation was recorded. */
+  /** YYYY-MM-DD — one point per date on which any valuation or expense was recorded. */
   date: string
   assets: number
   liabilities: number
+  expenses: number
   netWorth: number
 }
 
@@ -21,13 +22,15 @@ export interface CategoryTotal {
 
 export interface NetWorthSummary {
   currency: string
-  /** Latest valuation date across all items, or null when there are none. */
+  /** Latest valuation or expense date across all items, or null when there are none. */
   asOf: string | null
   totalAssets: number
   totalLiabilities: number
+  totalExpenses: number
   netWorth: number
   assetCount: number
   liabilityCount: number
+  expenseCount: number
   /** Sorted by value, largest first. */
   byCategory: CategoryTotal[]
   /** Oldest first. */
@@ -38,12 +41,14 @@ export interface NetWorthSummary {
 }
 
 /**
- * Backend contract — wanaka_personal_financial computes it from the user's assets,
- * valuations and its FX rates (`NetWorth.summarize`):
+ * Backend contract — personal_financial_backend computes it from the user's assets,
+ * valuations, expenses and its FX rates (`NetWorth.summarize`):
  *   GET /net-worth?currency=USD   -> 200 NetWorthSummary
  *
- * History semantics: on each date, every item counts at its latest valuation on or before that
- * date (items not yet valued count as 0). Amounts are converted with the *current* FX rates.
+ * Net worth = totalAssets - totalLiabilities - totalExpenses.
+ * History semantics: on each date, every holding counts at its latest valuation on or before that
+ * date (items not yet valued count as 0) and expenses accumulate through that date. Amounts are
+ * converted with the *current* FX rates.
  */
 export interface NetWorthApi {
   get(currency: string): Promise<NetWorthSummary>

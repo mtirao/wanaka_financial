@@ -9,6 +9,7 @@ import Hasql.Pool (Pool)
 import Servant (Handler)
 
 import DbRun (runDb)
+import ExpenseRepo (listExpenses)
 import Fx (ratesFor)
 import FxDTO (FxRates)
 import HoldingRepo (listAssets, listValuationsOfUser)
@@ -26,4 +27,5 @@ netWorthHandler pool owner mCurrency = do
   today <- utctDay <$> liftIO getCurrentTime
   assets <- runDb "ASSET" (listAssets owner Nothing pool)
   valuations <- runDb "VALUATION" (listValuationsOfUser owner pool)
-  pure (summarize currency (ratesFor currency today) assets valuations)
+  expenses <- runDb "EXPENSE" (listExpenses owner Nothing Nothing pool)
+  pure (summarize currency (ratesFor currency today) assets valuations expenses)

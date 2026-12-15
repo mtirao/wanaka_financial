@@ -77,11 +77,13 @@ final class ExpensesModel {
         if let editing {
             _ = try await session.run { try await $0.updateExpense(id: editing.id, input) }
             await load()
+            NotificationCenter.default.post(name: .expensesDidChange, object: self)
             return .saved
         }
         do {
             _ = try await session.run { try await $0.createExpense(input) }
             await load()
+            NotificationCenter.default.post(name: .expensesDidChange, object: self)
             return .saved
         } catch let error as APIError where error.isNetworkFailure {
             await sync.enqueue(input)
@@ -99,5 +101,6 @@ final class ExpensesModel {
         try await session.run { try await $0.deleteExpense(id: expense.id) }
         expenses.removeAll { $0.id == expense.id }                    // feels instant
         await load()
+        NotificationCenter.default.post(name: .expensesDidChange, object: self)
     }
 }

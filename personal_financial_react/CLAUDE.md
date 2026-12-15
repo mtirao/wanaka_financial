@@ -146,7 +146,7 @@ Users record what they **own** (cash, bank account, stocks & equity, crypto, ret
 Both are the same entity (`Asset` in `src/features/assets/types.ts`) with `kind: 'asset' | 'liability'`. UI wording per kind ("asset/value" vs "debt/balance", list path) lives in `KIND_TEXT` (`categories.ts`). Categories are partitioned by kind (`CATEGORIES_BY_KIND`).
 
 Domain rules:
-- Liability values are **positive amounts owed**. Net worth = assets − liabilities.
+- Liability values are **positive amounts owed**. Net worth = assets − debts − expenses.
 - Each item has a fixed `currency` (set at creation, not editable — its history is in that currency).
 - Values are `Valuation`s: `{ value, valuedAt (YYYY-MM-DD), note }`. History is append-only; updating a value = adding a valuation. Backdating is allowed; future dates are not.
 - At most **one valuation per item per date** (the backend returns 409 on duplicates).
@@ -197,7 +197,7 @@ React Query keys: `['expenses', from, to]`; mutations invalidate `['expenses']`.
 
 ## Net worth
 
-`GET /net-worth?currency=USD` → `NetWorthSummary` (`src/features/net-worth/api.ts`): totals for assets / liabilities / net worth, counts, `byCategory`, `history` (one point per date on which any valuation exists; each item counts at its latest valuation on or before that date, 0 before its first), `missingRates`, and FX info. The backend computes it (`NetWorth.summarize`) so the client doesn't fetch every item's history. Query key `['net-worth', currency]`.
+`GET /net-worth?currency=USD` → `NetWorthSummary` (`src/features/net-worth/api.ts`): totals for assets / liabilities / expenses / net worth (`assets − liabilities − expenses`), counts, `byCategory`, `history` (one point per date on which any valuation or expense exists; each holding counts at its latest valuation on or before that date, 0 before its first, and expenses accumulate through that date), `missingRates`, and FX info. The backend computes it (`NetWorth.summarize`) so the client doesn't fetch every item's history. Query key `['net-worth', currency]`.
 
 ## Investor profile
 

@@ -14,7 +14,7 @@ import FxDTO (FxRates (..))
 import HoldingDTO (HoldingKind (..))
 import NetWorth (summarize)
 import NetWorthDTO
-import Tables (Asset (..), Valuation (..))
+import Tables (Asset (..), Expense (..), Valuation (..))
 
 mkUuid :: Int -> UUID
 mkUuid n = UUID.fromWords 0 0 0 (fromIntegral n)
@@ -48,6 +48,21 @@ mkVal vid aid val d secs =
       createdAt = mkTime d secs
     }
 
+mkExpense :: Int -> Scientific -> Text -> Day -> Expense Result
+mkExpense eid amt curr d =
+  Expense
+    { expenseId = mkUuid eid,
+      userId = "user-1",
+      date = d,
+      spentTime = Nothing,
+      amount = amt,
+      currency = curr,
+      category = "groceries",
+      description = Nothing,
+      createdAt = mkTime d 0,
+      updatedAt = mkTime d 0
+    }
+
 spec :: Spec
 spec = describe "NetWorth.summarize" $ do
   let today = fromGregorian 2026 12 6
@@ -56,15 +71,17 @@ spec = describe "NetWorth.summarize" $ do
       d3 = fromGregorian 2026 3 10
       usdFx = ratesFor "USD" today
 
-  it "returns empty zeros and Nothing asOf when there are no assets or valuations" $ do
-    let s = summarize "USD" usdFx [] []
+  it "returns empty zeros and Nothing asOf when there are no assets, valuations, or expenses" $ do
+    let s = summarize "USD" usdFx [] [] []
     s.currency `shouldBe` "USD"
     s.asOf `shouldBe` Nothing
     s.totalAssets `shouldBe` 0
     s.totalLiabilities `shouldBe` 0
+    s.totalExpenses `shouldBe` 0
     s.netWorth `shouldBe` 0
     s.assetCount `shouldBe` 0
     s.liabilityCount `shouldBe` 0
+    s.expenseCount `shouldBe` 0
     s.byCategory `shouldBe` []
     s.history `shouldBe` []
     s.missingRates `shouldBe` []
@@ -77,13 +94,15 @@ spec = describe "NetWorth.summarize" $ do
           [ mkVal 10 1 5000 d1 0,
             mkVal 11 2 12000 d1 0
           ]
-        s = summarize "USD" usdFx [a1, l1] vals
+        s = summarize "USD" usdFx [a1, l1] vals []
     s.asOf `shouldBe` Just d1
     s.totalAssets `shouldBe` 5000
     s.totalLiabilities `shouldBe` 12000
+    s.totalExpenses `shouldBe` 0
     s.netWorth `shouldBe` (-7000)
     s.assetCount `shouldBe` 1
     s.liabilityCount `shouldBe` 1
+    s.expenseCount `shouldBe` 0
     s.missingRates `shouldBe` []
 
   it "uses the latest valuedAt (not list order) and breaks ties with latest createdAt" $ do
@@ -94,12 +113,12 @@ spec = describe "NetWorth.summarize" $ do
             mkVal 12 1 350 d2 20, -- same day, later createdAt wins
             mkVal 13 1 200 d1 50
           ]
-        s = summarize "USD" usdFx [a1] vals
+        s = summarize "USD" usdFx [a1] vals []
     s.asOf `shouldBe` Just d2
     s.totalAssets `shouldBe` 350
     s.history
-      `shouldBe` [ NetWorthPoint {date = d1, assets = 200, liabilities = 0, netWorth = 200},
-                   NetWorthPoint {date = d2, assets = 350, liabilities = 0, netWorth = 350}
+      `shouldBe` [ NetWorthPoint {date = d1, assets = 200, liabilities = 0, expenses = 0, netWorth = 200},
+                   NetWorthPoint {date = d2, assets = 350, liabilities = 0, expenses = 0, netWorth = 350}
                  ]
 
   it "carries forward values in history and treats items as 0 before their first valuation" $ do
@@ -112,16 +131,67 @@ spec = describe "NetWorth.summarize" $ do
             mkVal 12 2 2000 d2 0,
             mkVal 13 3 500 d2 0
           ]
-        s = summarize "USD" usdFx [a1, a2, l1] vals
+        s = summarize "USD" usdFx [a1, a2, l1] vals []
     s.asOf `shouldBe` Just d3
     s.totalAssets `shouldBe` 3500
     s.totalLiabilities `shouldBe` 500
+    s.totalExpenses `shouldBe` 0
     s.netWorth `shouldBe` 3000
     s.history
-      `shouldBe` [ NetWorthPoint {date = d1, assets = 1000, liabilities = 0, netWorth = 1000},
-                   NetWorthPoint {date = d2, assets = 3000, liabilities = 500, netWorth = 2500},
-                   NetWorthPoint {date = d3, assets = 3500, liabilities = 500, netWorth = 3000}
+      `shouldBe` [ NetWorthPoint {date = d1, assets = 1000, liabilities = 0, expenses = 0, netWorth = 1000},
+                   NetWorthPoint {date = d2, assets = 3000, liabilities = 500, expenses = 0, netWorth = 2500},
+                   NetWorthPoint {date = d3, assets = 3500, liabilities = 500, expenses = 0, netWorth = 3000}
                  ]
+
+  it "subtracts total expenses along with debts (assets - debts - expenses = netWorth) and accumulates them in history" $ do
+    let a1 = mkAsset 1 "asset" "cash" "USD" d1
+        l1 = mkAsset 2 "liability" "credit_card" "USD" d1
+        vals =
+          [ mkVal 10 1 5000 d1 0,
+            mkVal 11 2 1000 d1 0,
+            mkVal 12 1 5500 d3 0
+          ]
+        exps =
+          [ mkExpense 20 200 "USD" d1,
+            mkExpense 21 300 "USD" d2,
+            mkExpense 22 50.5 "USD" d3
+          ]
+        s = summarize "USD" usdFx [a1, l1] vals exps
+    s.asOf `shouldBe` Just d3
+    s.totalAssets `shouldBe` 5500
+    s.totalLiabilities `shouldBe` 1000
+    s.totalExpenses `shouldBe` 550.5
+    s.netWorth `shouldBe` 3949.5
+    s.assetCount `shouldBe` 1
+    s.liabilityCount `shouldBe` 1
+    s.expenseCount `shouldBe` 3
+    s.history
+      `shouldBe` [ NetWorthPoint {date = d1, assets = 5000, liabilities = 1000, expenses = 200, netWorth = 3800},
+                   NetWorthPoint {date = d2, assets = 5000, liabilities = 1000, expenses = 500, netWorth = 3500},
+                   NetWorthPoint {date = d3, assets = 5500, liabilities = 1000, expenses = 550.5, netWorth = 3949.5}
+                 ]
+
+  it "supports expenses-only summaries, converts expense currencies, and flags missing expense FX rates" $ do
+    let fx =
+          FxRates
+            { base = "USD",
+              asOf = today,
+              source = "test",
+              rates = Map.fromList [("USD", 1.0), ("EUR", 0.9)]
+            }
+        exps =
+          [ mkExpense 20 90 "EUR" d1, -- 100 USD
+            mkExpense 21 25 "ZZZ" d2 -- missing FX rate
+          ]
+        s = summarize "USD" fx [] [] exps
+    s.asOf `shouldBe` Just d1
+    s.totalAssets `shouldBe` 0
+    s.totalLiabilities `shouldBe` 0
+    s.totalExpenses `shouldBe` 100
+    s.netWorth `shouldBe` (-100)
+    s.expenseCount `shouldBe` 1
+    s.missingRates `shouldBe` ["ZZZ"]
+    s.history `shouldBe` [NetWorthPoint {date = d1, assets = 0, liabilities = 0, expenses = 100, netWorth = (-100)}]
 
   it "converts foreign currencies and rounds totals to 2 decimal places" $ do
     let fx =
@@ -134,7 +204,7 @@ spec = describe "NetWorth.summarize" $ do
         a1 = mkAsset 1 "asset" "bank_account" "EUR" d1 -- 90 EUR -> 100.00 USD
         a2 = mkAsset 2 "asset" "cash" "JPY" d1 -- 100 JPY -> 0.6666... -> 0.67 USD
         vals = [mkVal 10 1 90 d1 0, mkVal 11 2 100 d1 0]
-        s = summarize "USD" fx [a1, a2] vals
+        s = summarize "USD" fx [a1, a2] vals []
     s.totalAssets `shouldBe` 100.67
     s.netWorth `shouldBe` 100.67
 
@@ -149,13 +219,13 @@ spec = describe "NetWorth.summarize" $ do
             mkVal 12 3 8888 d3 0,
             mkVal 13 4 7777 d3 0
           ]
-        s = summarize "USD" usdFx [a1, a2, a3, a4] vals
+        s = summarize "USD" usdFx [a1, a2, a3, a4] vals []
     s.totalAssets `shouldBe` 500
     s.totalLiabilities `shouldBe` 0
     s.assetCount `shouldBe` 1
     s.liabilityCount `shouldBe` 0
     s.asOf `shouldBe` Just d1
-    s.history `shouldBe` [NetWorthPoint {date = d1, assets = 500, liabilities = 0, netWorth = 500}]
+    s.history `shouldBe` [NetWorthPoint {date = d1, assets = 500, liabilities = 0, expenses = 0, netWorth = 500}]
     s.missingRates `shouldBe` ["AAA", "ZZZ"]
 
   it "aggregates byCategory and sorts descending by value" $ do
@@ -169,7 +239,7 @@ spec = describe "NetWorth.summarize" $ do
             mkVal 12 3 100000 d1 0,
             mkVal 13 4 50000 d1 0
           ]
-        s = summarize "USD" usdFx [a1, a2, a3, l1] vals
+        s = summarize "USD" usdFx [a1, a2, a3, l1] vals []
     s.byCategory
       `shouldBe` [ CategoryTotal {kind = KindAsset, category = "real_estate", value = 100000, count = 1},
                    CategoryTotal {kind = KindLiability, category = "mortgage", value = 50000, count = 1},
@@ -178,7 +248,7 @@ spec = describe "NetWorth.summarize" $ do
 
   it "handles an asset with no valuations and falls back to KindAsset for unknown kind text" $ do
     let a1 = mkAsset 1 "unexpected_kind" "other" "USD" d1
-        s = summarize "USD" usdFx [a1] []
+        s = summarize "USD" usdFx [a1] [] []
     s.assetCount `shouldBe` 1
     s.liabilityCount `shouldBe` 0
     s.totalAssets `shouldBe` 0
@@ -206,7 +276,7 @@ spec = describe "NetWorth.summarize" $ do
             mkVal 11 1 195.50 d2 0,
             mkVal 12 2 500 d1 0
           ]
-        s = summarize "USD" usdFx [eq, cash] vals
+        s = summarize "USD" usdFx [eq, cash] vals []
     s.totalAssets `shouldBe` 2455.0
     s.netWorth `shouldBe` 2455.0
     s.byCategory
@@ -214,6 +284,6 @@ spec = describe "NetWorth.summarize" $ do
                    CategoryTotal {kind = KindAsset, category = "cash", value = 500.0, count = 1}
                  ]
     s.history
-      `shouldBe` [ NetWorthPoint {date = d1, assets = 2002.5, liabilities = 0, netWorth = 2002.5},
-                   NetWorthPoint {date = d2, assets = 2455.0, liabilities = 0, netWorth = 2455.0}
+      `shouldBe` [ NetWorthPoint {date = d1, assets = 2002.5, liabilities = 0, expenses = 0, netWorth = 2002.5},
+                   NetWorthPoint {date = d2, assets = 2455.0, liabilities = 0, expenses = 0, netWorth = 2455.0}
                  ]

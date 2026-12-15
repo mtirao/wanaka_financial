@@ -326,12 +326,14 @@ public struct NetWorthPoint: Equatable, Hashable, Sendable {
     public let date: String
     public let assets: Decimal
     public let liabilities: Decimal
+    public let expenses: Decimal
     public let netWorth: Decimal
 
-    public init(date: String, assets: Decimal, liabilities: Decimal, netWorth: Decimal) {
+    public init(date: String, assets: Decimal, liabilities: Decimal, expenses: Decimal = 0, netWorth: Decimal) {
         self.date = date
         self.assets = assets
         self.liabilities = liabilities
+        self.expenses = expenses
         self.netWorth = netWorth
     }
 }
@@ -367,9 +369,11 @@ public struct NetWorthSummary: Equatable, Sendable {
     public let asOf: String?
     public let totalAssets: Decimal
     public let totalLiabilities: Decimal
+    public let totalExpenses: Decimal
     public let netWorth: Decimal
     public let assetCount: Int
     public let liabilityCount: Int
+    public let expenseCount: Int
     public let byCategory: [CategoryTotal]
     public let history: [NetWorthPoint]
     public let missingRates: [String]
@@ -380,9 +384,11 @@ public struct NetWorthSummary: Equatable, Sendable {
         asOf: String?,
         totalAssets: Decimal,
         totalLiabilities: Decimal,
+        totalExpenses: Decimal = 0,
         netWorth: Decimal,
         assetCount: Int,
         liabilityCount: Int,
+        expenseCount: Int = 0,
         byCategory: [CategoryTotal],
         history: [NetWorthPoint],
         missingRates: [String],
@@ -392,9 +398,11 @@ public struct NetWorthSummary: Equatable, Sendable {
         self.asOf = asOf
         self.totalAssets = totalAssets
         self.totalLiabilities = totalLiabilities
+        self.totalExpenses = totalExpenses
         self.netWorth = netWorth
         self.assetCount = assetCount
         self.liabilityCount = liabilityCount
+        self.expenseCount = expenseCount
         self.byCategory = byCategory
         self.history = history
         self.missingRates = missingRates
@@ -409,7 +417,7 @@ public struct NetWorthSummary: Equatable, Sendable {
         let before = history.last(where: { $0.date < cutoff })
         let inside = history.filter { $0.date >= cutoff }
         if let before, inside.first?.date != cutoff {
-            return [NetWorthPoint(date: cutoff, assets: before.assets, liabilities: before.liabilities, netWorth: before.netWorth)] + inside
+            return [NetWorthPoint(date: cutoff, assets: before.assets, liabilities: before.liabilities, expenses: before.expenses, netWorth: before.netWorth)] + inside
         }
         return inside
     }

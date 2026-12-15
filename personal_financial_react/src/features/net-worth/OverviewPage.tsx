@@ -1,4 +1,4 @@
-import { ArrowRight, CreditCard, Info, Plus, Scale, TriangleAlert, Wallet } from 'lucide-react'
+import { ArrowRight, CreditCard, Info, Plus, Receipt, Scale, TriangleAlert, Wallet } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { LineChart } from '@/components/charts/LineChart'
@@ -47,12 +47,12 @@ export function OverviewPage() {
   let content: ReactNode
   if (isPending) content = <PageLoader />
   else if (isError) content = <ErrorState message={error.message} onRetry={() => refetch()} />
-  else if (data.assetCount + data.liabilityCount + data.missingRates.length === 0)
+  else if (data.assetCount + data.liabilityCount + data.expenseCount + data.missingRates.length === 0)
     content = (
       <EmptyState
         icon={<Scale className="size-7" />}
         title="Let’s work out your net worth"
-        description="Add what you own and what you owe. Your net worth is the difference — and you’ll see it change over time as you update values."
+        description="Add what you own, what you owe, and your expenses. Your net worth is assets minus debts and expenses — and you’ll see it change over time."
         action={
           <div className="flex flex-wrap justify-center gap-3">
             <Button onClick={() => guard(() => setCreating('asset'))}>
@@ -73,7 +73,7 @@ export function OverviewPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Overview</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            What you own minus what you owe.
+            What you own minus debts and expenses.
           </p>
         </div>
         <BaseCurrencySelect />
@@ -170,7 +170,7 @@ function Overview({ summary }: { summary: NetWorthSummary }) {
           ) : (
             <div className="flex h-40 items-center justify-center rounded-xl border border-dashed border-slate-200 px-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
               {summary.history.length < 2
-                ? 'Update your assets and debts on different dates to see your net worth change over time.'
+                ? 'Record assets, debts, or expenses on different dates to see your net worth change over time.'
                 : 'No changes in this period. Try a longer range.'}
             </div>
           )}
@@ -178,7 +178,7 @@ function Overview({ summary }: { summary: NetWorthSummary }) {
       </Card>
 
       {/* Totals */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <TotalTile
           to="/assets"
           icon={<Wallet className="size-4" />}
@@ -192,6 +192,13 @@ function Overview({ summary }: { summary: NetWorthSummary }) {
           label="Debts"
           value={formatMoney(summary.totalLiabilities, summary.currency)}
           detail={`${summary.liabilityCount} ${summary.liabilityCount === 1 ? 'item' : 'items'}`}
+        />
+        <TotalTile
+          to="/expenses"
+          icon={<Receipt className="size-4" />}
+          label="Expenses"
+          value={formatMoney(summary.totalExpenses, summary.currency)}
+          detail={`${summary.expenseCount} ${summary.expenseCount === 1 ? 'expense' : 'expenses'}`}
         />
       </div>
 

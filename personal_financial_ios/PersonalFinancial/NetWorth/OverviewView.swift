@@ -14,7 +14,7 @@ struct OverviewView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("What you own minus what you owe.")
+                    Text("What you own minus debts and expenses.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     InvestorProfileBanner()
@@ -30,12 +30,12 @@ struct OverviewView: View {
                     Button("Try again") { Task { await model.load() } }
                 }
             } else if let summary = model.summary {
-                if summary.assetCount + summary.liabilityCount + summary.missingRates.count == 0 {
+                if summary.assetCount + summary.liabilityCount + summary.expenseCount + summary.missingRates.count == 0 {
                     Section {
                         ContentUnavailableView {
                             Label("Let’s work out your net worth", systemImage: "scalemass")
                         } description: {
-                            Text("Add what you own and what you owe. Your net worth is the difference — and you’ll see it change over time as you update values.")
+                            Text("Add what you own, what you owe, and your expenses. Your net worth is assets minus debts and expenses — and you’ll see it change over time.")
                         } actions: {
                             HStack(spacing: 12) {
                                 Button {
@@ -140,6 +140,9 @@ struct OverviewView: View {
         .onReceive(NotificationCenter.default.publisher(for: .holdingsDidChange)) { _ in
             Task { await model.load() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .expensesDidChange)) { _ in
+            Task { await model.load() }
+        }
         .task(id: model.baseCurrency) { await model.load() }
         .sheet(item: $creatingKind) { kind in
             CreateAssetSheet(kind: kind)
@@ -222,7 +225,7 @@ struct OverviewView: View {
                 } else {
                     Text(
                         summary.history.count < 2
-                        ? "Update your assets and debts on different dates to see your net worth change over time."
+                        ? "Record assets, debts, or expenses on different dates to see your net worth change over time."
                         : "No changes in this period. Try a longer range."
                     )
                     .font(.subheadline)
@@ -263,6 +266,18 @@ struct OverviewView: View {
                     icon: "creditcard",
                     value: summary.totalLiabilities.money(summary.currency),
                     detail: "\(summary.liabilityCount) \(summary.liabilityCount == 1 ? "item" : "items")"
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                coordinator.navigate(to: .expenses)
+            } label: {
+                totalRow(
+                    title: "Expenses",
+                    icon: "receipt",
+                    value: summary.totalExpenses.money(summary.currency),
+                    detail: "\(summary.expenseCount) \(summary.expenseCount == 1 ? "expense" : "expenses")"
                 )
             }
             .buttonStyle(.plain)
