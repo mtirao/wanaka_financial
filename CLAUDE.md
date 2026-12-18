@@ -1,11 +1,11 @@
 # Personal Financial — Monorepo Guide
 
-This repository (`/Users/mtirao/Workspace/wanaka/financial`) is the unified monorepo for **Wanaka Personal Financial**, containing the Haskell backend, the React web SPA, the native Apple SwiftUI app (iOS / iPadOS / macOS), shared operational scripts, and workspace agent skills.
+This repository (`/Users/mtirao/Workspace/wanaka/finance`) is the unified monorepo for **Wanaka Personal Financial**, containing the Haskell backend, the React web SPA, the native Apple SwiftUI app (iOS / iPadOS / macOS), the native Android Kotlin + Jetpack Compose app, shared operational scripts, and workspace agent skills.
 
 ## Repository Structure
 
 ```text
-/Users/mtirao/Workspace/wanaka/financial/
+/Users/mtirao/Workspace/wanaka/finance/
 ├── personal_financial_backend/   # Haskell (Servant + Warp + hasql/Rel8) monolith API & SPA host (:4000)
 ├── personal_financial_react/     # React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 web SPA (:5173)
 ├── personal_financial_ios/       # Swift 6 / SwiftUI multiplatform app (iOS 17+, iPadOS, macOS 14+)
@@ -19,8 +19,7 @@ This repository (`/Users/mtirao/Workspace/wanaka/financial`) is the unified mono
 ├── .agents/skills/               # Workspace skills (symlinked at .claude/skills and .gemini/skills)
 ├── .dev-stack/                   # Runtime logs & PIDs for scripts/dev-stack.sh (git-ignored)
 ├── README.md                     # Human-facing overview & quick start
-├── CLAUDE.md / AGENTS.md         # Monorepo agent instructions (keep identical)
-└── follow-up.md                  # Production-readiness & rollout backlog
+└── CLAUDE.md / AGENTS.md         # Monorepo agent instructions (keep identical)
 ```
 
 Read the subproject-specific `CLAUDE.md` / `AGENTS.md` before making deep changes inside a subproject:
@@ -33,14 +32,14 @@ Read the subproject-specific `CLAUDE.md` / `AGENTS.md` before making deep change
 
 ```text
 React SPA (Vite :5173) ──/api proxy──┐
-                                     ▼
-iOS / iPadOS / macOS App ─────▶ personal_financial_backend (:4000) ──▶ PostgreSQL (wanaka_personal_financial)
+iOS / iPadOS / macOS App ────────────┼──▶ personal_financial_backend (:4000) ──▶ PostgreSQL (wanaka_personal_financial)
+Android App (Kotlin / Compose) ──────┘
 ```
 
-1. **Single source of truth for the API**: `personal_financial_backend/src/api/Api.hs` and `ApiDocs.hs` define the HTTP API under `/api` and generate `personal_financial_backend/openapi.json`. The Swift `WanakaAPI` target is generated directly from that file via `scripts/generate-api-client.sh` (never edit `Generated/` by hand).
-2. **Cookie-session auth (no JWTs in clients)**: `POST /api/auth/login` sets an `HttpOnly; SameSite=Lax` `wanaka_session` cookie backed by SHA-256 hashed tokens in PostgreSQL. Neither the React SPA nor the Apple app stores auth tokens; both treat any `401` on a data call as signed out.
+1. **Single source of truth for the API**: `personal_financial_backend/src/api/Api.hs` and `ApiDocs.hs` define the HTTP API under `/api` and generate `personal_financial_backend/openapi.json`. The Swift (`WanakaAPI`) and Kotlin Retrofit clients are generated directly from that file via `scripts/generate-api-client.sh` and `scripts/generate-android-api-client.sh` (never edit generated files by hand).
+2. **Cookie-session auth & self-service account lifecycle (no JWTs in clients)**: `POST /api/auth/login` and `POST /api/auth/register` set an `HttpOnly; SameSite=Lax` `wanaka_session` cookie backed by SHA-256 hashed tokens in PostgreSQL. Clients never store auth tokens and treat any `401` on a data call as signed out. Registration supports `invite` / `open` / `closed` modes (`AUTH_REGISTRATION_MODE`), optional email verification (`AUTH_REQUIRE_EMAIL_VERIFICATION`), password reset/change, sign out everywhere (`POST /api/auth/logout-all`), and two-step account deletion (`POST /api/account/delete-confirmation` + `DELETE /api/account`).
 3. **Owner isolation**: Every user-owned table has `user_id` (`ON DELETE CASCADE`) and every backend query filters by the authenticated `CurrentUser.userId`. Missing and other-user IDs both return `404`.
-4. **Investor profile yearly-review gate**: Recording/editing assets, debts, valuations, expenses, and shopping data requires a current investor profile (assessed within the last year), otherwise the backend returns `403 INVESTOR_PROFILE_REQUIRED` or `403 INVESTOR_PROFILE_EXPIRED`. Behavioral nudges (`/api/nudges`), reads, deletes, `/api/profile`, `/api/preferences`, and `PUT /api/investor-profile` stay ungated. Keep scoring and policy rules in sync between `personal_financial_backend` (`InvestorScoring.hs`, `InvestorProfilePolicy.hs`), `personal_financial_react` (`features/investor-profile/scoring.ts`, `policy.ts`), and `personal_financial_ios`.
+4. **Investor profile yearly-review gate**: Recording/editing assets, debts, valuations, expenses, and shopping data requires a current investor profile (assessed within the last year), otherwise the backend returns `403 INVESTOR_PROFILE_REQUIRED` or `403 INVESTOR_PROFILE_EXPIRED`. Account/auth endpoints, behavioral nudges (`/api/nudges`), reads, deletes, `/api/profile`, `/api/preferences`, and `PUT /api/investor-profile` stay ungated. Keep scoring and policy rules in sync between `personal_financial_backend` (`InvestorScoring.hs`, `InvestorProfilePolicy.hs`), `personal_financial_react` (`features/investor-profile/scoring.ts`, `policy.ts`), `personal_financial_ios`, and `personal_financial_android`.
 5. **Shared domain vocabulary**:
    - Asset categories: `cash`, `bank_account`, `equity`, `crypto`, `retirement`, `real_estate`, `vehicle`, `other`
    - Debt categories: `mortgage`, `car_loan`, `personal_loan`, `credit_card`, `student_loan`, `other_debt`
@@ -57,18 +56,17 @@ Workspace skills live in `.agents/skills/` (symlinked to `.claude/skills/` and `
 
 ## Root Scripts (`scripts/`)
 
-Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/financial`):
+Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/finance`):
 
 | Script | Usage |
 | --- | --- |
-| `scripts/dev-stack.sh` | `start\|stop\|restart\|status\|logs [backend\|web] [--no-build] [--force]` — manages local backend (`:4000`) and Vite (`:5173`), storing state in `.dev-stack/`. |
+| `scripts/dev-stack.sh` | `start\|stop\|restart\|status\|logs [backend\|web] [--no-build] [--force]` — auto-runs `migrate up`, sources git-ignored `scripts/env.local.sh` if present, and manages local backend (`:4000`) and Vite (`:5173`), storing state in `.dev-stack/`. |
+| `scripts/env.local.example.sh` | Copy to git-ignored `scripts/env.local.sh` to supply local `RESEND_API_KEY`, `ANTHROPIC_API_KEY`, and other secret env vars to `dev-stack.sh`. |
 | `scripts/deploy-gcp.sh` | `setup`, `deploy [--skip-build] [--skip-migrate]`, or `migrate [TAG]` — builds React SPA, stages `dist/` into `personal_financial_backend/public/`, submits Cloud Build (`cloudbuild.yaml`), runs the pre-deploy Cloud Run migration job (`personal-financial-migrate`), and deploys to Cloud Run. |
 | `scripts/test-endpoints.sh` | Runs the end-to-end `curl` API test suite against a throwaway PostgreSQL DB (or existing `BASE_URL=... TEST_USER=... TEST_PASS=...`). Set `NO_BUILD=1` to skip `stack build`. |
 | `scripts/generate-api-client.sh` | `[path/to/openapi.json]` or `--check` — normalizes `personal_financial_backend/openapi.json` and regenerates `personal_financial_ios/Packages/PersonalFinancialKit/Sources/WanakaAPI/Generated/`. |
 | `scripts/generate-android-api-client.sh` | `[path/to/openapi.json]` or `--check` — normalizes `personal_financial_backend/openapi.json` and regenerates `personal_financial_android/core/src/generated/kotlin/`. |
 | `scripts/make-app-icon.swift` | `swift scripts/make-app-icon.swift [--mac] <output.png>` — renders the 1024×1024 emerald→sky app icon. |
-| `scripts/migrate_to_supabase.sh` | `[--dry-run] [--truncate] [--no-sessions]` — applies `personal_financial_backend/db/schema.sql` and migrates local Postgres data to Supabase. **Never commit real Supabase credentials in this script.** |
-| `scripts/migrate_from_microservices.sh` | `[target_db]` — one-off import from legacy microservice databases. |
 
 `personal_financial_react/package.json` also exposes convenience aliases (`npm run stack:start|stop|restart|status` and `npm run deploy:gcp`) that delegate to `../scripts/...`.
 
@@ -89,10 +87,16 @@ Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/financial`
   (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- migrate status)
   (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- migrate up)
   ```
-- Manage users:
+- Manage users, invite codes, and FX snapshots:
   ```bash
   (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- user add <username>)
   (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- user password <username>)
+  (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- invite create [--uses N] [--days D] [--note TEXT])
+  (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- invite send <email> [--uses N] [--days D] [--note TEXT])
+  (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- invite list)
+  (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- invite revoke <code>)
+  (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- fx snapshot)
+  (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- fx backfill --from YYYY-MM-DD --to YYYY-MM-DD)
   ```
 - Note: When adding a new source directory to `personal_financial_backend/package.yaml`, also add it to the dependency-caching `mkdir -p` line in `personal_financial_backend/Dockerfile`.
 

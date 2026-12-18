@@ -18,15 +18,15 @@ In production, the React SPA is built and served directly by the Haskell backend
 | `personal_financial_react/` | React 19 + TypeScript + Vite 8 + Tailwind CSS v4 web application | [README](personal_financial_react/README.md) · [CLAUDE.md](personal_financial_react/CLAUDE.md) |
 | `personal_financial_ios/` | Native SwiftUI multiplatform app (`iOS 17+`, `iPadOS`, `macOS 14+`) + `PersonalFinancialKit` Swift package & generated OpenAPI client | [README](personal_financial_ios/README.md) · [CLAUDE.md](personal_financial_ios/CLAUDE.md) |
 | `personal_financial_android/` | Native Kotlin + Jetpack Compose (Material 3) Android app (`minSdk 26`, `targetSdk 35`) + `:core` pure-JVM module & generated OpenAPI client | [CLAUDE.md](personal_financial_android/CLAUDE.md) |
-| `scripts/` | Shared project scripts (local dev stack, GCP deployment, OpenAPI client generation, DB migrations, E2E API tests, app icon generator) | See [Scripts](#scripts) |
+| `scripts/` | Shared project scripts (local dev stack, GCP deployment + migration job, OpenAPI client generation, local env template, E2E API tests, app icon generator) | See [Scripts](#scripts) |
 | `.agents/skills/` | Workspace AI agent skills (symlinked at `.claude/skills` and `.gemini/skills`) | [ui-designer](.agents/skills/ui-designer/SKILL.md) |
-| `follow-up.md` | Production-readiness and rollout checklist | [follow-up.md](follow-up.md) |
 
 ## Features
 
-- **Cookie-session authentication**: bcrypt password hashing, `HttpOnly; SameSite=Lax` `wanaka_session` cookies (optional persistent `rememberMe`), CLI user provisioning.
-- **Profile & Preferences**: user profile management and configurable base currency with FX conversion.
-- **Assets, Debts & Net Worth**: owned assets and liabilities with dated valuation histories, multi-currency conversion, category breakdowns, and net-worth history charts.
+- **Authentication & Self-Service Account Lifecycle**: bcrypt password hashing, `HttpOnly; SameSite=Lax` `wanaka_session` cookies (optional persistent `rememberMe`), configurable self-service registration (`invite` / `open` / `closed` modes), transactional email verification and password reset (Resend / Postmark / console), password change, sign out everywhere (`POST /api/auth/logout-all`), password-confirmed account deletion, and CLI user/invite provisioning (`user add`, `invite create|send|list|revoke`).
+- **Profile & Preferences**: user profile management and configurable base currency with live FX conversion.
+- **Live & Historical FX Rates**: multi-provider live daily USD-anchored rates (ExchangeRate-API, Currency API, ECB/Frankfurter, or custom endpoint) persisted in PostgreSQL (`fx_rate_snapshots`), bounded on-demand historical backfill, and `fx snapshot` / `fx backfill` CLI commands.
+- **Assets, Debts & Net Worth**: owned assets and liabilities with dated valuation histories, date-accurate multi-currency historical conversion, category breakdowns, and net-worth history charts.
 - **Daily Expenses**: quick expense logging by category, monthly summaries, day-by-day charts, period-over-period comparisons, and offline outbox sync on Apple platforms.
 - **Shopping Lists & Price Comparison**: store catalog (with optional MapKit coordinates), reusable product catalog, shopping lists that complete into linked expenses, and cross-store normalized price comparisons.
 - **Behavioral Nudges & North Star Savings Goal**: spending-pattern analysis to detect high-spend time/category windows, nudge history, and rescued-cash tracking.
@@ -39,12 +39,19 @@ In production, the React SPA is built and served directly by the Haskell backend
 
 ```bash
 createdb wanaka_personal_financial
-psql -d wanaka_personal_financial -f personal_financial_backend/db/schema.sql
 cp personal_financial_backend/application.conf.example personal_financial_backend/application.conf
 # Edit personal_financial_backend/application.conf with your local PostgreSQL credentials
 
-# Create your first user (or import from legacy microservices via scripts/migrate_from_microservices.sh)
-(cd personal_financial_backend && stack build && stack exec wanaka-personal-financial-backend -- user add you@example.com)
+# Optional: configure local secret env vars (RESEND_API_KEY, ANTHROPIC_API_KEY) for dev-stack.sh
+cp scripts/env.local.example.sh scripts/env.local.sh
+
+# Build, run tracked database migrations, and create your first user (or invite code)
+(
+  cd personal_financial_backend
+  stack build
+  stack exec wanaka-personal-financial-backend -- migrate up
+  stack exec wanaka-personal-financial-backend -- user add you@example.com
+)
 ```
 
 ### 2. Run the Local Stack (Backend + React Web App)
@@ -88,14 +95,13 @@ All operational and developer scripts live in `scripts/` at the repository root:
 
 | Script | Purpose |
 | --- | --- |
-| `scripts/dev-stack.sh` | Start, stop, restart, inspect status, and tail logs for the local Haskell backend + Vite React stack |
-| `scripts/deploy-gcp.sh` | Set up GCP APIs/Artifact Registry/IAM (`setup`) and build + deploy the single-container stack to Cloud Run (`deploy`) |
-| `scripts/test-endpoints.sh` | End-to-end `curl` integration suite exercising every backend endpoint against a throwaway PostgreSQL database (or an existing `BASE_URL`) |
+| `scripts/dev-stack.sh` | Start, stop, restart, inspect status, and tail logs for the local Haskell backend (auto-applies `migrate up` and sources `scripts/env.local.sh`) + Vite React stack |
+| `scripts/env.local.example.sh` | Template for git-ignored `scripts/env.local.sh` holding local `RESEND_API_KEY` / `ANTHROPIC_API_KEY` environment variables |
+| `scripts/deploy-gcp.sh` | Set up GCP APIs/Artifact Registry/IAM (`setup`), build + run pre-deploy Cloud Run DB migration job (`personal-financial-migrate`) + deploy Cloud Run service (`deploy [--skip-build] [--skip-migrate]`), or run migrations standalone (`migrate [TAG]`) |
+| `scripts/test-endpoints.sh` | End-to-end `curl` integration & migration suite exercising every backend endpoint against a throwaway PostgreSQL database (or an existing `BASE_URL`) |
 | `scripts/generate-api-client.sh` | Normalize `personal_financial_backend/openapi.json` and regenerate the Swift `WanakaAPI` client (`--check` verifies it is up to date) |
 | `scripts/generate-android-api-client.sh` | Normalize `personal_financial_backend/openapi.json` and regenerate the Kotlin Retrofit/Serialization OpenAPI client (`--check` verifies it is up to date) |
 | `scripts/make-app-icon.swift` | Render the 1024×1024 app icon for iOS or macOS (`--mac`) |
-| `scripts/migrate_to_supabase.sh` | Atomically apply schema and copy local PostgreSQL data to Supabase (`--dry-run`, `--truncate`, `--no-sessions`) |
-| `scripts/migrate_from_microservices.sh` | One-off import from the retired `wanaka_authentication`, `wanaka_profiles`, and `wanaka_financial` databases |
 
 ## Testing & Verification
 
@@ -123,8 +129,9 @@ scripts/generate-android-api-client.sh --check
 ## Deployment (Google Cloud Run + Supabase)
 
 ```bash
-scripts/deploy-gcp.sh setup    # one-time: enable APIs, Artifact Registry repo & Secret Manager IAM
-scripts/deploy-gcp.sh deploy   # build React SPA, build Docker image via Cloud Build, deploy to Cloud Run
+scripts/deploy-gcp.sh setup     # one-time: enable APIs, Artifact Registry repo & Secret Manager IAM
+scripts/deploy-gcp.sh deploy    # build SPA, build Docker image via Cloud Build, run DB migration job, deploy Cloud Run
+scripts/deploy-gcp.sh migrate   # run the pre-deploy Cloud Run DB migration job standalone
 ```
 
 See [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) for architecture conventions, cross-stack workflows, and agent instructions.

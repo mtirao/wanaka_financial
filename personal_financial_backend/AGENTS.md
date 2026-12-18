@@ -45,7 +45,6 @@ Setup (once):
 createdb wanaka_personal_financial
 cp application.conf.example application.conf          # then set the DB user/password
 stack exec wanaka-personal-financial-backend -- migrate up
-../scripts/migrate_from_microservices.sh              # optional: import users, profiles and financial data from the old DBs
 ```
 
 `application.conf` (configurator format, git-ignored): `database { name user password host port }` (required), `server { port }` (default 4000; `PORT` env var overrides), `session { ttl_minutes remember_days secure_cookie }` (defaults 60 / 30 / false), `fx { provider provider_url cache_ttl_seconds retry_backoff_seconds timeout_seconds }` (defaults `auto` / none / 3600 / 60 / 8; `FX_*` env vars override).
@@ -77,8 +76,6 @@ src/
                           PreferencesDTO, InvestorProfileDTO), ApiError, JsonOptions, Validation
 db/migrations/            ordered versioned SQL migrations (NNNN_slug.sql), applied via `migrate up` and pre-deploy Cloud Run Job
 db/schema.sql             cumulative reference schema snapshot (kept in sync with db/migrations/)
-../scripts/migrate_from_microservices.sh   one-off import from wanaka_authentication / wanaka_profiles / wanaka_financial (at repo root)
-                                        (not wanaka_investor_profile: its DB was empty when merged)
 ```
 
 ## Auth and sessions
@@ -87,9 +84,9 @@ db/schema.sql             cumulative reference schema snapshot (kept in sync wit
   - `rememberMe: true` → persistent cookie (`Max-Age` = `remember_days`) and the same server expiry; otherwise a browser-session cookie (no `Max-Age`) and `ttl_minutes` server expiry. Expiry is fixed (not sliding).
   - Errors: `401 INVALID_CREDENTIALS` for unknown user, wrong password or blank fields (same message and timing — `burnVerification` runs bcrypt for unknown users); `403 ACCOUNT_DISABLED` (`users.status = 'disabled'`, only after a correct password); `400 INVALID_REQUEST_BODY`.
   - Expired sessions are deleted on every sign-in.
-- `GET /api/auth/me` → `{ user: { id, username } }`; `POST /api/auth/logout` → deletes the session (if any) and clears the cookie, always `200 { ok: true }`.
-- Every other route (except `/api/health` and `/api/openapi.json`) is `SessionAuth` (`AuthProtect "session"`): a missing, unknown or expired session, or a disabled user, is `401 UNAUTHORIZED` before the handler runs. The React app treats any 401 as "signed out".
-- There is no sign-up endpoint and no admin role: users are created with the CLI (`user add`).
+- `GET /api/auth/me` → `{ user: { id, username, emailVerified } }`; `POST /api/auth/logout` → deletes the session (if any) and clears the cookie, always `200 { ok: true }`.
+- Public routes: `/api/health`, `/api/openapi.json`, `/api/auth/config`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/register`, `/api/auth/verify-email`, `/api/auth/forgot-password`, `/api/auth/reset-password`. Every other route is `SessionAuth` (`AuthProtect "session"`): a missing, unknown or expired session, or a disabled user, is `401 UNAUTHORIZED` before the handler runs.
+- Self-service registration (`POST /api/auth/register`) is controlled by `auth.registration_mode` (`invite` | `open` | `closed`; `AUTH_REGISTRATION_MODE`) and optional email verification (`AUTH_REQUIRE_EMAIL_VERIFICATION`). Invite codes are managed with `invite create|send|list|revoke`, and users can also be provisioned directly via `user add` / `user password`. Authenticated account management includes `resend-verification`, `change-password`, `logout-all`, and two-step `POST /api/account/delete-confirmation` + `DELETE /api/account`.
 
 ## API
 
@@ -114,7 +111,7 @@ All under `/api`. JSON keys are **camelCase** (profile keys are lowercase: `firs
 Assets, valuations, expenses and preferences keep wanaka_financial's contract exactly (paths minus the old `/wanaka` segment): GET/POST `/assets[?kind=]`, GET/PUT/PATCH/DELETE `/assets/{id}`, GET/POST `/assets/{id}/valuations`, GET/PUT/PATCH/DELETE `/assets/{id}/valuations/{valuationId}`, GET `/valuations`, GET/POST `/expenses[?from=&to=]`, GET/PUT/PATCH/DELETE `/expenses/{id}`, GET/PUT/PATCH `/preferences`. See `openapi.json` for the schemas.
 
 - `ProfileDTO { firstname, lastname, email, cellphone, phone, gender, address, city }` — all 8 required strings, `""` = not set; each ≤ 200 chars (422). One profile per user (primary key on `user_id`).
-- `NetWorthSummary { currency, asOf, totalAssets, totalLiabilities, totalExpenses, netWorth, assetCount, liabilityCount, expenseCount, byCategory[{kind, category, value, count}], history[{date, assets, liabilities, expenses, netWorth}], missingRates, fx{asOf, source} }`: `netWorth = totalAssets - totalLiabilities - totalExpenses`; current holding value = latest `valuedAt` (ties: latest created); `history` has one point per date with any valuation or expense, each holding at its latest value on/before that date and expenses accumulated through that date; today's **sample** rates throughout; items/expenses in a currency without a rate are excluded and listed in `missingRates`. Amounts rounded to 2 decimals.
+- `NetWorthSummary { currency, asOf, totalAssets, totalLiabilities, totalExpenses, netWorth, assetCount, liabilityCount, expenseCount, byCategory[{kind, category, value, count}], history[{date, assets, liabilities, expenses, netWorth}], missingRates, fx{asOf, source} }`: `netWorth = totalAssets - totalLiabilities - totalExpenses`; current holding value = latest `valuedAt` (ties: latest created) converted at current live rates; `history` has one point per date with any valuation or expense, each holding at its latest value on/before that date and expenses accumulated through that date, converted using the closest persisted historical FX snapshot on or before each date (`fx_rate_snapshots` + bounded on-demand backfill, falling back per currency to current rates); items/expenses in a currency without a rate are excluded and listed in `missingRates`. Amounts rounded to 2 decimals.
 
 - `AssessmentRequest { capacity { timeHorizonYears 1–60, emergencyFundMonths 0–120, investableAmount > 0, monthlyContribution ≥ 0, currency }, tolerance { experienceLevel beginner|intermediate|advanced, maxAcceptableLossPct 0–100, marketDropReaction sell_everything|sell_some|hold|buy_more, esgPreference } }` → `InvestorProfileDTO` = the answers + `capacityScore`, `toleranceScore`, `riskScore` (= min of the two), `riskTier` (conservative|moderate|balanced|growth|aggressive, cut at 20/40/60/80), `targetAllocation { equitiesPct, fixedIncomePct, alternativesPct, cashPct }` (sums to 100), `createdAt`, `updatedAt` (the last assessment), `reviewDueAt` (one calendar year after `updatedAt`, 29 Feb → 28 Feb) and `reviewRequired` (`reviewDueAt` has passed). One per user. Differences from wanaka_investor_profile: camelCase keys, owner from the session (no `{userId}` in the path), PUT instead of POST, `currency` added to capacity, no outbox events. The React app keeps a copy of the scoring for its mock (`features/investor-profile/scoring.ts`): change both together.
 
@@ -135,19 +132,19 @@ Assets, valuations, expenses and preferences keep wanaka_financial's contract ex
 - **Ownership:** every user-owned row has `user_id` (FK to `users`, `ON DELETE CASCADE`) and **every query filters by it**; another user's ids behave exactly like missing ones (404). Handlers get the owner from `CurrentUser.userId` (wired in `Server.server`). Keep this invariant in any new query.
 - **Adding an endpoint:** route in `Api.hs` (under a `SessionAuth` mount unless it must be public), handler wired in `Server.server` (same order as the `:<|>` chain), `describe` entry in `ApiDocs.hs`, regenerate `openapi.json`. If the React app uses it, update the contract comment in its `api.ts` and its CLAUDE.md.
 - **Queries:** match results as `[]` / `(x : _)`; build rows with the constructor (not record update — duplicate field names); local helpers that use record dot syntax need type signatures. Multi-statement writes use `Hasql.Transaction.Sessions.transaction`.
-- **Schema changes:** edit `db/schema.sql` and `Tables.hs` together.
+- **Schema changes:** add an idempotent versioned migration `db/migrations/NNNN_slug.sql`, keep `db/schema.sql` in sync as the cumulative reference snapshot, and update `Tables.hs`. Never edit an already-applied migration (checksum drift fails `migrate up`).
 
 ## Testing approach
 
 Unit test suite (`stack test`, `hspec` + `QuickCheck` + `Network.Wai.Test` in `test/`):
-- Domain: `FxSpec`, `NetWorthSpec`, `InvestorScoringSpec`, `InvestorProfilePolicySpec`
-- Auth: `PasswordSpec`, `SessionSpec`
+- Domain & FX: `FxSpec`, `FxServiceSpec`, `NetWorthSpec`, `InvestorScoringSpec`, `InvestorProfilePolicySpec`, `NudgeAnalysisSpec`, `ShoppingPricingSpec`, `EquityAnalysisSpec`
+- Auth & Migrations: `PasswordSpec`, `SessionSpec`, `AccountLifecycleSpec`, `MigrationSpec`
 - Validation, DTOs, errors, controllers: `ValidationSpec`, `DtoSpec`, `ApiErrorSpec`, `DbErrorSpec`, `ControllerSpec`
 - API / HTTP: `ApiDocsSpec` (OpenAPI metadata, security schemes, `validateToJSON`), `ServerSpec` (WAI routing, error formatters, `jsonErrorMiddleware`, `SessionAuth` 401s)
 
 Verify changes with:
 1. `stack test --ghc-options="-Werror"` (warning-free build + unit tests) and `stack exec wanaka-personal-financial-backend -- --openapi > openapi.json`.
-2. For DB/integration changes, an end-to-end run against a **throwaway database** (never the developer's data): `createdb wpf_test_x && psql -d wpf_test_x -f db/schema.sql`, a temp dir with an `application.conf` naming it, `echo 'some-password' | <bin> user add alice` from that dir, run the binary there with `PORT=4013`, then exercise the API with `curl -c jar / -b jar` (cookie jar), and `dropdb`. The initial version was checked this way: sign-in errors and timing, cookie attributes (remember me / not), me/logout, profile 404/204/409/400, assets/valuations/expenses/preferences, validation, owner isolation, FX, net worth (history, missing rates, other currency), the migration script (pgcrypto `$2a$` hashes sign in, disabled users get 403), and the React app's Vite proxy pointed at the server.
+2. `../scripts/test-endpoints.sh` — creates a throwaway PostgreSQL DB, runs `migrate up`, exercises every endpoint (auth, account lifecycle, profile, investor-profile gate, assets/valuations, expenses, shopping, nudges, persisted historical FX snapshots, and tracked migration drift/rollback checks), and drops the throwaway DB.
 
 ## Known gaps
 
