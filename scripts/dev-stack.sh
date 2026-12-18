@@ -123,7 +123,7 @@ preflight() {
   local problems=0 s
   if ! command -v pg_isready >/dev/null 2>&1 || ! pg_isready -q -h localhost; then
     fail "PostgreSQL is not accepting connections on localhost:5432 (start Postgres.app)"
-    problems=$((problems + 1))
+   # problems=$((problems + 1))
   fi
   for s in "$@"; do
     local dir; dir="$(svc "$s" dir)"

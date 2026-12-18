@@ -17,6 +17,6 @@ export function GuestOnly() {
   const { data: user, isPending } = useCurrentUser()
 
   if (isPending) return <FullScreenLoader />
-  if (user) return <Navigate to="/" replace />
+  if (user) return <Navigate to="/overview" replace />
   return <Outlet />
 }

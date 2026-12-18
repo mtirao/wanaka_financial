@@ -12,6 +12,9 @@ This repository (`/Users/mtirao/Workspace/wanaka/financial`) is the unified mono
 │   ├── PersonalFinancial/        # Multiplatform SwiftUI app target (generated via project.yml + XcodeGen)
 │   ├── Packages/PersonalFinancialKit/  # UI-free Swift package + generated WanakaAPI client
 │   └── Tools/OpenAPIGenerator/   # Pinned swift-openapi-generator CLI package
+├── personal_financial_android/   # Kotlin 2.1 / Jetpack Compose (Material 3) Android app (minSdk 26, targetSdk 35)
+│   ├── core/                     # Pure-JVM Kotlin domain, outbox & generated OpenAPI client
+│   └── app/                      # Jetpack Compose Android app (adaptive Phone/Tablet, osmdroid map, notifications)
 ├── scripts/                      # Root-level scripts for dev stack, deploy, E2E tests, OpenAPI & migrations
 ├── .agents/skills/               # Workspace skills (symlinked at .claude/skills and .gemini/skills)
 ├── .dev-stack/                   # Runtime logs & PIDs for scripts/dev-stack.sh (git-ignored)
@@ -24,6 +27,7 @@ Read the subproject-specific `CLAUDE.md` / `AGENTS.md` before making deep change
 - Backend internals & API conventions: [personal_financial_backend/CLAUDE.md](personal_financial_backend/CLAUDE.md)
 - React SPA structure, mock mode & charts: [personal_financial_react/CLAUDE.md](personal_financial_react/CLAUDE.md)
 - Apple multiplatform app, offline outbox & XcodeGen: [personal_financial_ios/CLAUDE.md](personal_financial_ios/CLAUDE.md)
+- Android Kotlin + Jetpack Compose app, OpenAPI codegen & offline outbox: [personal_financial_android/CLAUDE.md](personal_financial_android/CLAUDE.md)
 
 ## Architecture & Cross-Stack Invariants
 
@@ -61,6 +65,7 @@ Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/financial`
 | `scripts/deploy-gcp.sh` | `setup` or `deploy [--skip-build]` — builds React SPA, stages `dist/` into `personal_financial_backend/public/`, submits Cloud Build (`cloudbuild.yaml`), and deploys to Cloud Run. |
 | `scripts/test-endpoints.sh` | Runs the end-to-end `curl` API test suite against a throwaway PostgreSQL DB (or existing `BASE_URL=... TEST_USER=... TEST_PASS=...`). Set `NO_BUILD=1` to skip `stack build`. |
 | `scripts/generate-api-client.sh` | `[path/to/openapi.json]` or `--check` — normalizes `personal_financial_backend/openapi.json` and regenerates `personal_financial_ios/Packages/PersonalFinancialKit/Sources/WanakaAPI/Generated/`. |
+| `scripts/generate-android-api-client.sh` | `[path/to/openapi.json]` or `--check` — normalizes `personal_financial_backend/openapi.json` and regenerates `personal_financial_android/core/src/generated/kotlin/`. |
 | `scripts/make-app-icon.swift` | `swift scripts/make-app-icon.swift [--mac] <output.png>` — renders the 1024×1024 emerald→sky app icon. |
 | `scripts/migrate_to_supabase.sh` | `[--dry-run] [--truncate] [--no-sessions]` — applies `personal_financial_backend/db/schema.sql` and migrates local Postgres data to Supabase. **Never commit real Supabase credentials in this script.** |
 | `scripts/migrate_from_microservices.sh` | `[target_db]` — one-off import from legacy microservice databases. |
@@ -109,12 +114,26 @@ Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/financial`
     -destination 'platform=macOS' -derivedDataPath personal_financial_ios/build/DerivedData CODE_SIGNING_ALLOWED=NO build
   ```
 
+### Android App (`personal_financial_android/`)
+- Pure-JVM `:core` unit tests (no emulator required):
+  ```bash
+  (cd personal_financial_android && ./gradlew :core:test)
+  ```
+- Android app unit tests, lint, and debug APK build:
+  ```bash
+  (cd personal_financial_android && ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
+  ```
+- Regenerate Kotlin OpenAPI client:
+  ```bash
+  scripts/generate-android-api-client.sh
+  ```
+
 ## Cross-Stack API Change Workflow
 
 Whenever you add or modify an HTTP endpoint:
 1. Update `personal_financial_backend/src/api/Api.hs`, handlers, `Server.hs`, `ApiDocs.hs`, and `db/schema.sql` (+ `db/migrations/` if altering existing tables).
 2. Run `(cd personal_financial_backend && stack test --ghc-options="-Werror")`.
 3. Regenerate the OpenAPI spec: `(cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- --openapi > openapi.json)`.
-4. Regenerate the Swift API client: `scripts/generate-api-client.sh`, update `PersonalFinancialKit` / views as needed, and run `swift test` + `xcodebuild`.
+4. Regenerate the Swift & Android API clients: `scripts/generate-api-client.sh` and `scripts/generate-android-api-client.sh`, update clients/views as needed, and run tests/builds.
 5. Update `personal_financial_react/src/features/<feature>/api.ts` (and `mockApi.ts` if applicable) and run `(cd personal_financial_react && npm run build && npm run lint)`.
 6. Update and run `scripts/test-endpoints.sh` to verify end-to-end behavior against a throwaway PostgreSQL database.

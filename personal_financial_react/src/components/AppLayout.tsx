@@ -1,5 +1,5 @@
 import { BellRing, ChartPie, CreditCard, LayoutDashboard, LogOut, Receipt, ShoppingCart, Wallet } from 'lucide-react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/Button'
 import { useCurrentUser, useLogout } from '@/features/auth/useAuth'
@@ -11,7 +11,7 @@ import { displayName, initialsOf, useProfile } from '@/features/profile/hooks'
 import { cn } from '@/lib/cn'
 
 const NAV = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/overview', label: 'Overview', icon: LayoutDashboard },
   { to: '/assets', label: 'Assets', icon: Wallet },
   { to: '/debts', label: 'Debts', icon: CreditCard },
   { to: '/expenses', label: 'Expenses', icon: Receipt },
@@ -35,13 +35,18 @@ export function AppLayout() {
     <div className="min-h-full bg-slate-50 dark:bg-slate-950">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/80 backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/80">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
-          <Logo className="[&>span]:hidden lg:[&>span]:inline" />
+          <Link
+            to="/overview"
+            className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            <Logo compact className="[&>span]:hidden lg:[&>span]:inline" />
+          </Link>
           <nav className="flex gap-1" aria-label="Main">
             {NAV.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
-                end={to === '/'}
+                end={to === '/overview'}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
@@ -77,7 +82,7 @@ export function AppLayout() {
               variant="ghost"
               className="px-3"
               loading={logout.isPending}
-              onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/login') })}
+              onClick={() => logout.mutate(undefined, { onSettled: () => navigate('/') })}
               aria-label="Sign out"
             >
               {!logout.isPending && <LogOut className="size-4" />}

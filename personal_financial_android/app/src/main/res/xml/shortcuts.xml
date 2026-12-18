@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add_expense_short"
+        android:shortcutLongLabel="@string/shortcut_add_expense_long">
+        <intent
+            android:action="com.mtirao.personalfinancial.ACTION_ADD_EXPENSE"
+            android:targetPackage="com.mtirao.personalfinancial"
+            android:targetClass="com.mtirao.personalfinancial.MainActivity" />
+    </shortcut>
+</shortcuts>

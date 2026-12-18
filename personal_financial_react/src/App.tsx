@@ -5,6 +5,7 @@ import { HoldingsPage } from '@/features/assets/HoldingsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { GuestOnly, RequireAuth } from '@/features/auth/RouteGuards'
 import { ExpensesPage } from '@/features/expenses/ExpensesPage'
+import { HomePage } from '@/features/home/HomePage'
 import { InvestorProfilePage } from '@/features/investor-profile/InvestorProfilePage'
 import { NudgesPage } from '@/features/nudges/NudgesPage'
 import { OverviewPage } from '@/features/net-worth/OverviewPage'
@@ -13,6 +14,7 @@ import { ShoppingListDetailPage } from '@/features/shopping/ShoppingListDetailPa
 import { ShoppingPage } from '@/features/shopping/ShoppingPage'
 
 const router = createBrowserRouter([
+  { path: '/', element: <HomePage /> },
   {
     element: <GuestOnly />,
     children: [{ path: '/login', element: <LoginPage /> }],
@@ -23,7 +25,7 @@ const router = createBrowserRouter([
       {
         element: <AppLayout />,
         children: [
-          { path: '/', element: <OverviewPage /> },
+          { path: '/overview', element: <OverviewPage /> },
           { path: '/assets', element: <HoldingsPage key="asset" kind="asset" /> },
           { path: '/assets/:assetId', element: <AssetDetailPage /> },
           { path: '/debts', element: <HoldingsPage key="liability" kind="liability" /> },

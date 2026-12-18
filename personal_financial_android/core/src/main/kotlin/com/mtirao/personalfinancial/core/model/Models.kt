@@ -1,0 +1,169 @@
+package com.mtirao.personalfinancial.core.model
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonUnquotedLiteral
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+
+/**
+ * Serializes [BigDecimal] as an exact JSON number (and reads both JSON numbers and strings)
+ * so persisted outbox records and domain models never lose decimal precision.
+ */
+object BigDecimalSerializer : KSerializer<BigDecimal> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("BigDecimal", PrimitiveKind.STRING)
+
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    override fun serialize(encoder: Encoder, value: BigDecimal) {
+        val plain = value.stripTrailingZeros().toPlainString()
+        if (encoder is JsonEncoder) {
+            encoder.encodeJsonElement(JsonUnquotedLiteral(plain))
+        } else {
+            encoder.encodeString(plain)
+        }
+    }
+
+    override fun deserialize(decoder: Decoder): BigDecimal {
+        if (decoder is JsonDecoder) {
+            val element = decoder.decodeJsonElement()
+            if (element is JsonPrimitive) {
+                return BigDecimal(element.content)
+            }
+        }
+        return BigDecimal(decoder.decodeString())
+    }
+}
+
+/** Rounds to [scale] decimal places using half-up rounding to match Postgres `numeric(20, 2)`. */
+fun BigDecimal.roundedToCurrency(scale: Int = 2): BigDecimal =
+    setScale(scale, RoundingMode.HALF_UP)
+
+/** Exact `Double` -> `BigDecimal` conversion via shortest round-trip string representation. */
+fun Double.toApiDecimal(): BigDecimal = BigDecimal(this.toString())
+
+/** Numeric equality helper for [BigDecimal] (ignores scale differences like 10.0 vs 10.00). */
+fun BigDecimal.numericEquals(other: BigDecimal): Boolean = compareTo(other) == 0
+
+/** The signed-in user as the app knows it (mapped from the backend's `{ id, username }`). */
+@Serializable
+data class User(
+    val id: String,
+    val email: String,
+    val name: String,
+)
+
+@Serializable
+data class LoginCredentials(
+    val username: String,
+    val password: String,
+    val rememberMe: Boolean,
+)
+
+/** The user's profile — every field served by `/profile` (empty strings = not set). */
+@Serializable
+data class Profile(
+    val firstname: String = "",
+    val lastname: String = "",
+    val email: String = "",
+    val cellphone: String = "",
+    val phone: String = "",
+    val gender: String = "",
+    val address: String = "",
+    val city: String = "",
+) {
+    val fullName: String
+        get() = listOf(firstname, lastname).filter { it.isNotEmpty() }.joinToString(" ")
+
+    companion object {
+        fun displayName(profile: Profile?, fallback: String): String {
+            val full = profile?.fullName?.trim().orEmpty()
+            return full.ifEmpty { fallback }
+        }
+
+        fun initials(name: String): String =
+            name.trim()
+                .split(Regex("\\s+"))
+                .filter { it.isNotEmpty() }
+                .take(2)
+                .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                .joinToString("")
+    }
+}
+
+class FieldValidationErrors(
+    val fields: Map<out Any, String>,
+) : Exception(fields.entries.sortedBy { it.key.toString() }.joinToString("; ") { "${it.key}: ${it.value}" }) {
+    @Suppress("UNCHECKED_CAST")
+    fun <F : Any> typedFields(): Map<F, String> = fields as Map<F, String>
+}
+
+@Serializable
+data class Expense(
+    val id: String,
+    /** Calendar day the money was spent, `YYYY-MM-DD` (local, no time zone). */
+    val date: String,
+    /** Optional local 24-hour time (`HH:MM`) used for behavioral nudge analysis. */
+    val spentTime: String? = null,
+    @Serializable(with = BigDecimalSerializer::class)
+    val amount: BigDecimal,
+    val currency: String,
+    val category: ExpenseCategory,
+    val description: String? = null,
+    /** Present when this expense was created by completing a shopping list. */
+    val shoppingListId: String? = null,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+/** Body for creating or updating (PUT replacing every field) an expense. */
+@Serializable
+data class ExpenseInput(
+    val date: String,
+    val spentTime: String? = null,
+    @Serializable(with = BigDecimalSerializer::class)
+    val amount: BigDecimal,
+    val currency: String,
+    val category: ExpenseCategory,
+    val description: String? = null,
+)
+
+@Serializable
+data class Preferences(
+    val baseCurrency: String,
+) {
+    companion object {
+        val DEFAULT = Preferences(baseCurrency = "USD")
+    }
+}
+
+/** `rates[X]` = units of X per 1 `base`. */
+@Serializable
+data class FxRates(
+    val base: String,
+    val asOf: String,
+    val source: String,
+    val rates: Map<String, Double>,
+) {
+    /** `amount` in `currency` converted to `base`; null when there's no rate. */
+    fun convert(amount: BigDecimal, fromCurrency: String): BigDecimal? {
+        if (fromCurrency == base) return amount
+        val rate = rates[fromCurrency] ?: return null
+        if (rate <= 0.0) return null
+        return amount.divide(BigDecimal.valueOf(rate), MathContext.DECIMAL128)
+    }
+}
+
+/** Same currency list as the React and iOS apps. */
+val SUPPORTED_CURRENCIES: List<String> = listOf(
+    "USD", "EUR", "GBP", "ARS", "BRL", "MXN", "CAD", "AUD", "CHF", "JPY",
+)

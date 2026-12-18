@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   ArrowDownRight,
+  ArrowLeft,
   ArrowUpRight,
   Eye,
   EyeOff,
@@ -11,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useLocation, useNavigate, type Location } from 'react-router-dom'
+import { Link, useLocation, useNavigate, type Location } from 'react-router-dom'
 import { Logo } from '@/components/Logo'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -22,7 +23,8 @@ import { useLogin } from './useAuth'
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const from = (location.state as { from?: Location } | null)?.from?.pathname ?? '/'
+  const rawFrom = (location.state as { from?: Location } | null)?.from?.pathname
+  const from = rawFrom && rawFrom !== '/' && rawFrom !== '/login' ? rawFrom : '/overview'
 
   const [showPassword, setShowPassword] = useState(false)
   const login = useLogin()
@@ -46,7 +48,21 @@ export function LoginPage() {
 
       <main className="flex items-center justify-center px-4 py-12 sm:px-8">
         <div className="w-full max-w-sm">
-          <Logo className="mb-10 lg:hidden" />
+          <div className="mb-8 flex items-center justify-between gap-4">
+            <Link
+              to="/"
+              className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 lg:hidden"
+            >
+              <Logo compact />
+            </Link>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden />
+              Back to home
+            </Link>
+          </div>
 
           <div className="mb-8 space-y-2">
             <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
@@ -139,7 +155,12 @@ function BrandPanel() {
         }}
       />
 
-      <Logo light className="relative" />
+      <Link
+        to="/"
+        className="relative w-fit rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+      >
+        <Logo light />
+      </Link>
 
       <div className="relative mx-auto w-full max-w-md">
         {/* Balance card */}

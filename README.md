@@ -1,11 +1,11 @@
 # Wanaka Personal Financial
 
-Full-stack personal finance monorepo combining a **Haskell** monolith backend, a **React + TypeScript** web SPA, and a native multiplatform **SwiftUI** app (**iPhone, iPad, and macOS**).
+Full-stack personal finance monorepo combining a **Haskell** monolith backend, a **React + TypeScript** web SPA, a native multiplatform **SwiftUI** app (**iPhone, iPad, and macOS**), and a native **Kotlin + Jetpack Compose** **Android** app.
 
 ```text
 React SPA (Vite :5173) ──/api proxy──┐
-                                     ▼
-iOS / iPadOS / macOS App ─────▶ personal_financial_backend (Haskell, :4000) ──▶ PostgreSQL
+iOS / iPadOS / macOS App ────────────┼──▶ personal_financial_backend (Haskell, :4000) ──▶ PostgreSQL
+Android App (Kotlin / Compose) ──────┘
 ```
 
 In production, the React SPA is built and served directly by the Haskell backend inside a single container on Google Cloud Run (backed by Supabase PostgreSQL).
@@ -17,6 +17,7 @@ In production, the React SPA is built and served directly by the Haskell backend
 | `personal_financial_backend/` | Single Haskell backend (`Servant` + `Warp` + `hasql`/`Rel8`), PostgreSQL schema & migrations, OpenAPI 3 spec, Dockerfile & Cloud Build config | [README](personal_financial_backend/README.md) · [CLAUDE.md](personal_financial_backend/CLAUDE.md) |
 | `personal_financial_react/` | React 19 + TypeScript + Vite 8 + Tailwind CSS v4 web application | [README](personal_financial_react/README.md) · [CLAUDE.md](personal_financial_react/CLAUDE.md) |
 | `personal_financial_ios/` | Native SwiftUI multiplatform app (`iOS 17+`, `iPadOS`, `macOS 14+`) + `PersonalFinancialKit` Swift package & generated OpenAPI client | [README](personal_financial_ios/README.md) · [CLAUDE.md](personal_financial_ios/CLAUDE.md) |
+| `personal_financial_android/` | Native Kotlin + Jetpack Compose (Material 3) Android app (`minSdk 26`, `targetSdk 35`) + `:core` pure-JVM module & generated OpenAPI client | [CLAUDE.md](personal_financial_android/CLAUDE.md) |
 | `scripts/` | Shared project scripts (local dev stack, GCP deployment, OpenAPI client generation, DB migrations, E2E API tests, app icon generator) | See [Scripts](#scripts) |
 | `.agents/skills/` | Workspace AI agent skills (symlinked at `.claude/skills` and `.gemini/skills`) | [ui-designer](.agents/skills/ui-designer/SKILL.md) |
 | `follow-up.md` | Production-readiness and rollout checklist | [follow-up.md](follow-up.md) |
@@ -73,6 +74,14 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 (cd personal_financial_ios && xcodegen generate && open PersonalFinancial.xcodeproj)
 ```
 
+### 4. Build & Test the Android App (Kotlin + Jetpack Compose)
+
+```bash
+(cd personal_financial_android && ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug)
+```
+
+Install `personal_financial_android/app/build/outputs/apk/debug/app-debug.apk` on an Android emulator (defaults to `http://10.0.2.2:4000/api`) or physical device.
+
 ## Scripts
 
 All operational and developer scripts live in `scripts/` at the repository root:
@@ -83,6 +92,7 @@ All operational and developer scripts live in `scripts/` at the repository root:
 | `scripts/deploy-gcp.sh` | Set up GCP APIs/Artifact Registry/IAM (`setup`) and build + deploy the single-container stack to Cloud Run (`deploy`) |
 | `scripts/test-endpoints.sh` | End-to-end `curl` integration suite exercising every backend endpoint against a throwaway PostgreSQL database (or an existing `BASE_URL`) |
 | `scripts/generate-api-client.sh` | Normalize `personal_financial_backend/openapi.json` and regenerate the Swift `WanakaAPI` client (`--check` verifies it is up to date) |
+| `scripts/generate-android-api-client.sh` | Normalize `personal_financial_backend/openapi.json` and regenerate the Kotlin Retrofit/Serialization OpenAPI client (`--check` verifies it is up to date) |
 | `scripts/make-app-icon.swift` | Render the 1024×1024 app icon for iOS or macOS (`--mac`) |
 | `scripts/migrate_to_supabase.sh` | Atomically apply schema and copy local PostgreSQL data to Supabase (`--dry-run`, `--truncate`, `--no-sessions`) |
 | `scripts/migrate_from_microservices.sh` | One-off import from the retired `wanaka_authentication`, `wanaka_profiles`, and `wanaka_financial` databases |
@@ -102,8 +112,12 @@ scripts/test-endpoints.sh
 # Swift core package unit tests
 (cd personal_financial_ios/Packages/PersonalFinancialKit && swift test)
 
-# Verify generated Swift OpenAPI client matches backend spec
+# Verify generated Swift & Android OpenAPI clients match backend spec
 scripts/generate-api-client.sh --check
+scripts/generate-android-api-client.sh --check
+
+# Android core JVM tests, app unit tests, and debug APK build
+(cd personal_financial_android && ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug)
 ```
 
 ## Deployment (Google Cloud Run + Supabase)

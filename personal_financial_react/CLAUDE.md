@@ -59,7 +59,7 @@ Starts/stops the backend (`backend`, :4000) and this app (`web`, :5173) in order
 ```
 src/
   main.tsx                 # React root + QueryClientProvider
-  App.tsx                  # Router: GuestOnly(/login); RequireAuth → AppLayout(/, /assets, /debts, /expenses, /investor-profile, /profile, detail pages)
+  App.tsx                  # Router: HomePage(/); GuestOnly(/login); RequireAuth → AppLayout(/overview, /assets, /debts, /expenses, /shopping, /nudges, /investor-profile, /profile, detail pages)
   index.css                # Tailwind import + theme tokens (brand colors, Inter font, animations)
   vite-env.d.ts            # Typed env vars
   lib/
@@ -223,7 +223,8 @@ The profile must be completed before recording anything, and retaken once a year
 
 ## Pages
 
-- `/` — **OverviewPage**: net worth hero with change over the selected range (3M / 1Y / All; the range's first point carries forward the last value before the cutoff), net-worth line chart, assets & debts totals (link to lists), breakdown by category (thin single-hue bars), FX footnote, missing-rate warning. Empty state offers "Add an asset" / "Add a debt".
+- `/` — **HomePage**: public product landing page describing Wanaka Personal Financial (features, workflow, security, multi-platform apps) with auth-aware CTAs to `/login` (or `/overview` when signed in).
+- `/overview` — **OverviewPage**: net worth hero with change over the selected range (3M / 1Y / All; the range's first point carries forward the last value before the cutoff), net-worth line chart, assets & debts totals (link to lists), breakdown by category (thin single-hue bars), FX footnote, missing-rate warning. Empty state offers "Add an asset" / "Add a debt".
 - `/assets`, `/debts` — **HoldingsPage(kind)**: total in base currency, count, last update; list sorted by converted value with own-currency value, "≈ base" hint for foreign currencies, "as of" date, change badge. Add dialog.
 - `/expenses` — **ExpensesPage**: month switcher, spent so far (vs last month), daily average, top category, spending-per-day bar chart, breakdown by category, transactions grouped by day (click to edit/delete). Add dialog uses a tap-to-pick category grid.
 - `/investor-profile` — **InvestorProfilePage** (nav "Investing"): "Take the assessment" empty state; result = tier + score with a tier meter, capacity / tolerance meters and which one limits the score, target allocation bars, the answers, "not financial advice" footnote. **Retake assessment** opens the dialog pre-filled.
