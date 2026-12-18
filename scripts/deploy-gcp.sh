@@ -4,17 +4,20 @@
 #
 # Usage:
 #   scripts/deploy-gcp.sh setup              # one-time GCP APIs, Artifact Registry repo & IAM
-#   scripts/deploy-gcp.sh [deploy]           # build SPA + Cloud Build image + deploy to Cloud Run
-#   scripts/deploy-gcp.sh deploy --skip-build  # redeploy existing :latest image (e.g. after secret update)
+#   scripts/deploy-gcp.sh [deploy]           # build SPA + Cloud Build image + run DB migrations + deploy Cloud Run
+#   scripts/deploy-gcp.sh deploy --skip-build    # redeploy existing :latest image (still runs migrations)
+#   scripts/deploy-gcp.sh deploy --skip-migrate  # skip pre-deploy Cloud Run migration job
+#   scripts/deploy-gcp.sh migrate [TAG]      # run the DB migration Cloud Run Job standalone (default tag: latest)
 #
 # Environment overrides:
-#   GCP_PROJECT   GCP project ID (defaults to active gcloud project)
-#   GCP_REGION    Cloud Run & Artifact Registry region (default: europe-west1)
-#   GCP_REPO      Artifact Registry Docker repo name (default: wanaka)
-#   GCP_SERVICE   Cloud Run service & image name (default: personal-financial)
-#   GCP_SECRET    Secret Manager secret holding DATABASE_URL (default: wanaka-database-url)
-#   BACKEND_DIR   Path to the Haskell backend directory (default: <repo>/personal_financial_backend)
-#   WEB_DIR       Path to the React SPA directory (default: <repo>/personal_financial_react)
+#   GCP_PROJECT     GCP project ID (defaults to active gcloud project)
+#   GCP_REGION      Cloud Run & Artifact Registry region (default: europe-west1)
+#   GCP_REPO        Artifact Registry Docker repo name (default: wanaka)
+#   GCP_SERVICE     Cloud Run service & image name (default: personal-financial)
+#   GCP_MIGRATE_JOB Cloud Run Job name for DB migrations (default: <GCP_SERVICE>-migrate)
+#   GCP_SECRET      Secret Manager secret holding DATABASE_URL (default: wanaka-database-url)
+#   BACKEND_DIR     Path to the Haskell backend directory (default: <repo>/personal_financial_backend)
+#   WEB_DIR         Path to the React SPA directory (default: <repo>/personal_financial_react)
 
 set -euo pipefail
 
@@ -25,6 +28,7 @@ WEB_DIR="${WEB_DIR:-$PROJECT_ROOT/personal_financial_react}"
 GCP_REGION="${GCP_REGION:-europe-west1}"
 GCP_REPO="${GCP_REPO:-wanaka}"
 GCP_SERVICE="${GCP_SERVICE:-personal-financial}"
+GCP_MIGRATE_JOB="${GCP_MIGRATE_JOB:-${GCP_SERVICE}-migrate}"
 GCP_SECRET="${GCP_SECRET:-wanaka-database-url}"
 
 if [ -t 1 ]; then
@@ -101,11 +105,55 @@ cmd_setup() {
   fi
 }
 
+run_migrations_job() {
+  local image_ref="$1"
+  info "${DIM}Updating Cloud Run Job ${GCP_MIGRATE_JOB} (${image_ref})...${RESET}"
+  gcloud run jobs deploy "$GCP_MIGRATE_JOB" \
+    --project "$GCP_PROJECT" \
+    --region "$GCP_REGION" \
+    --image "$image_ref" \
+    --args="migrate,up" \
+    --memory 512Mi \
+    --cpu 1 \
+    --max-retries 0 \
+    --task-timeout 300s \
+    --set-env-vars "MIGRATIONS_DIR=/app/db/migrations,DB_POOL_SIZE=1,PGSSLMODE=require" \
+    --set-secrets "DATABASE_URL=${GCP_SECRET}:latest" \
+    --quiet
+
+  info "${DIM}Executing ${GCP_MIGRATE_JOB} (waiting for completion)...${RESET}"
+  if ! gcloud run jobs execute "$GCP_MIGRATE_JOB" \
+      --project "$GCP_PROJECT" \
+      --region "$GCP_REGION" \
+      --wait; then
+    fail "Database migrations failed! Aborting deployment before shifting Cloud Run traffic."
+    info "Inspect logs with:"
+    info "  gcloud logging read 'resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"${GCP_MIGRATE_JOB}\"' --project=${GCP_PROJECT} --limit=50 --format='value(textPayload)'"
+    exit 1
+  fi
+  ok "Database migrations applied cleanly (${GCP_MIGRATE_JOB})"
+}
+
+cmd_migrate() {
+  local image_tag="${1:-latest}"
+  require_gcloud
+  if ! gcloud secrets describe "$GCP_SECRET" --project="$GCP_PROJECT" >/dev/null 2>&1; then
+    fail "Secret ${GCP_SECRET} not found in project ${GCP_PROJECT}."
+    exit 1
+  fi
+  grant_secret_access
+  local image_ref="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${GCP_REPO}/${GCP_SERVICE}:${image_tag}"
+  info "${BOLD}Running database migrations via Cloud Run Job (${GCP_MIGRATE_JOB})...${RESET}"
+  run_migrations_job "$image_ref"
+}
+
 cmd_deploy() {
   local skip_build=0
+  local skip_migrate=0
   for arg in "$@"; do
     case "$arg" in
       --skip-build) skip_build=1 ;;
+      --skip-migrate) skip_migrate=1 ;;
       *) fail "Unknown option: $arg"; exit 2 ;;
     esac
   done
@@ -131,7 +179,7 @@ cmd_deploy() {
   local image_tag="latest"
 
   if [ "$skip_build" = 0 ]; then
-    info "${BOLD}1/3 Building React SPA (production)...${RESET}"
+    info "${BOLD}1/4 Building React SPA (production)...${RESET}"
     (
       cd "$WEB_DIR"
       VITE_API_BASE_URL=/api \
@@ -150,7 +198,7 @@ cmd_deploy() {
     git_sha="$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo 'local')"
     image_tag="$(date '+%Y%m%d-%H%M%S')-${git_sha}"
 
-    info "${BOLD}2/3 Building & pushing container image via Cloud Build...${RESET}"
+    info "${BOLD}2/4 Building & pushing container image via Cloud Build...${RESET}"
     info "${DIM}(First build compiles Haskell deps ~8-12 min; subsequent deploys use layer cache ~1-2 min)${RESET}"
     (
       cd "$BACKEND_DIR"
@@ -166,7 +214,14 @@ cmd_deploy() {
 
   grant_secret_access
 
-  info "${BOLD}3/3 Deploying to Cloud Run (${GCP_REGION})...${RESET}"
+  if [ "$skip_migrate" = 0 ]; then
+    info "${BOLD}3/4 Running pre-deploy database migrations (${GCP_MIGRATE_JOB})...${RESET}"
+    run_migrations_job "${image_base}:${image_tag}"
+  else
+    warn "Skipping database migrations (--skip-migrate)"
+  fi
+
+  info "${BOLD}4/4 Deploying to Cloud Run (${GCP_REGION})...${RESET}"
   gcloud run deploy "$GCP_SERVICE" \
     --project "$GCP_PROJECT" \
     --region "$GCP_REGION" \
@@ -206,6 +261,7 @@ COMMAND="${1:-deploy}"
 case "$COMMAND" in
   setup) cmd_setup "$@" ;;
   deploy) cmd_deploy "$@" ;;
-  -h|--help|help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) fail "Unknown command: $COMMAND (expected: setup | deploy)"; exit 2 ;;
+  migrate) cmd_migrate "$@" ;;
+  -h|--help|help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) fail "Unknown command: $COMMAND (expected: setup | deploy | migrate)"; exit 2 ;;
 esac

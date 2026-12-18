@@ -58,6 +58,7 @@ HDR_FILE="$TMP_DIR/headers.txt"
 BODY_FILE="$TMP_DIR/body.txt"
 SERVER_PID=""
 TEST_DB=""
+LEGACY_DB=""
 
 cleanup() {
   local rc=$?
@@ -65,11 +66,13 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  if [ -n "$TEST_DB" ]; then
-    dropdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" --if-exists --force "$TEST_DB" >/dev/null 2>&1 \
-      || dropdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" --if-exists "$TEST_DB" >/dev/null 2>&1 \
-      || true
-  fi
+  for db_to_drop in "$TEST_DB" "$LEGACY_DB"; do
+    if [ -n "$db_to_drop" ]; then
+      dropdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" --if-exists --force "$db_to_drop" >/dev/null 2>&1 \
+        || dropdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" --if-exists "$db_to_drop" >/dev/null 2>&1 \
+        || true
+    fi
+  done
   rm -rf "$TMP_DIR"
   exit "$rc"
 }
@@ -188,7 +191,6 @@ if [ "$SELF_CONTAINED" = "1" ]; then
   BACKEND_BIN="$(cd "$BACKEND_DIR" && stack exec -- which wanaka-personal-financial-backend)"
 
   createdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$TEST_DB"
-  psql -X -q -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$TEST_DB" -f "$BACKEND_DIR/db/schema.sql"
 
   cat >"$TMP_DIR/application.conf" <<EOF
 database {
@@ -210,6 +212,8 @@ fx {
   provider = "static"
 }
 EOF
+
+  (cd "$TMP_DIR" && "$BACKEND_BIN" migrate up --dir "$BACKEND_DIR/db/migrations" >/dev/null)
 
   (cd "$TMP_DIR" && printf '%s\n' "$TEST_PASS"     | "$BACKEND_BIN" user add "$TEST_USER"     >/dev/null)
   (cd "$TMP_DIR" && printf '%s\n' "$BOB_PASS"      | "$BACKEND_BIN" user add "$BOB_USER"      >/dev/null)
@@ -1174,6 +1178,99 @@ EOF
   kill "$HIST_PID" 2>/dev/null || true
   wait "$HIST_PID" 2>/dev/null || true
   BASE_URL="$ORIG_BASE_URL"
+
+  # ------------------------------------------------------------------ 15. Tracked Database Migrations
+
+  section "15. Tracked Database Migrations (migrate up / status / legacy upgrade / drift / rollback)"
+
+  MIG_STATUS_OUT="$(cd "$TMP_DIR" && "$BACKEND_BIN" migrate status --dir "$BACKEND_DIR/db/migrations")"
+  if printf '%s\n' "$MIG_STATUS_OUT" | grep -q '\[applied\].*0001_initial_schema\.sql' \
+     && printf '%s\n' "$MIG_STATUS_OUT" | grep -q '\[applied\].*0006_fx_rate_snapshots\.sql' \
+     && ! printf '%s\n' "$MIG_STATUS_OUT" | grep -q '\[pending\]'; then
+    pass "migrate status reports all 6 versioned migrations applied on fresh DB"
+  else
+    fail "migrate status unexpected output: $MIG_STATUS_OUT"
+  fi
+
+  MIG_IDEM_OUT="$(cd "$TMP_DIR" && "$BACKEND_BIN" migrate up --dir "$BACKEND_DIR/db/migrations")"
+  if printf '%s\n' "$MIG_IDEM_OUT" | grep -q 'already up to date (6 migrations applied)'; then
+    pass "migrate up is idempotent (no-op when already up to date)"
+  else
+    fail "migrate up idempotency check failed: $MIG_IDEM_OUT"
+  fi
+
+  # Legacy DB compatibility: start from cumulative db/schema.sql + an unverified user, then run migrate up
+  LEGACY_DB="wpf_legacy_mig_$$"
+  LEGACY_DIR="$TMP_DIR/legacy_mig"
+  mkdir -p "$LEGACY_DIR"
+  createdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$LEGACY_DB"
+  psql -X -q -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" -f "$BACKEND_DIR/db/schema.sql"
+  psql -X -q -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" \
+    -c "INSERT INTO users (id, username, password_hash, status, email_verified_at, created_at) VALUES ('u-unverified', 'unverified@example.com', '\$2b\$12\$placeholder', 'enabled', NULL, now());"
+
+  cat >"$LEGACY_DIR/application.conf" <<EOF
+database {
+  name = "$LEGACY_DB"
+  user = "$PGUSER"
+  password = "$PGPASSWORD"
+  host = "$PGHOST"
+  port = $PGPORT
+}
+EOF
+
+  LEGACY_STATUS_BEFORE="$(cd "$LEGACY_DIR" && "$BACKEND_BIN" migrate status --dir "$BACKEND_DIR/db/migrations")"
+  if printf '%s\n' "$LEGACY_STATUS_BEFORE" | grep -q '\[pending\].*0001_initial_schema\.sql'; then
+    pass "migrate status works read-only before schema_migrations table exists"
+  else
+    fail "migrate status before table creation failed: $LEGACY_STATUS_BEFORE"
+  fi
+
+  if (cd "$LEGACY_DIR" && "$BACKEND_BIN" migrate up --dir "$BACKEND_DIR/db/migrations" >/dev/null); then
+    pass "migrate up upgrades existing schema.sql database cleanly"
+  else
+    fail "migrate up failed against existing schema.sql database"
+  fi
+
+  UNVERIFIED_COUNT="$(psql -X -t -A -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" \
+    -c "SELECT count(*) FROM users WHERE id = 'u-unverified' AND email_verified_at IS NULL;")"
+  if [ "$UNVERIFIED_COUNT" = "1" ]; then
+    pass "0005_account_lifecycle preserves email_verified_at IS NULL on existing databases"
+  else
+    fail "0005_account_lifecycle unexpectedly modified unverified user (count=$UNVERIFIED_COUNT)"
+  fi
+
+  # Checksum drift detection: tamper with an already-applied migration in a temporary copy
+  DRIFT_DIR="$TMP_DIR/drift_migrations"
+  cp -R "$BACKEND_DIR/db/migrations" "$DRIFT_DIR"
+  printf '\n-- tampered\n' >>"$DRIFT_DIR/0006_fx_rate_snapshots.sql"
+  if DRIFT_ERR="$(cd "$LEGACY_DIR" && "$BACKEND_BIN" migrate up --dir "$DRIFT_DIR" 2>&1)"; then
+    fail "migrate up should have rejected tampered applied migration"
+  elif printf '%s\n' "$DRIFT_ERR" | grep -qi 'checksum mismatch'; then
+    pass "migrate up rejects tampered applied migration with checksum mismatch"
+  else
+    fail "migrate up failed with unexpected error on checksum drift: $DRIFT_ERR"
+  fi
+
+  # Transactional rollback: a failing migration must leave zero partial DDL or tracking rows
+  ROLLBACK_DIR="$TMP_DIR/rollback_migrations"
+  cp -R "$BACKEND_DIR/db/migrations" "$ROLLBACK_DIR"
+  cat >"$ROLLBACK_DIR/0007_broken_tx.sql" <<'SQL'
+CREATE TABLE migration_rollback_probe (id int PRIMARY KEY);
+SELECT * FROM definitely_nonexistent_table_for_rollback_test;
+SQL
+  if (cd "$LEGACY_DIR" && "$BACKEND_BIN" migrate up --dir "$ROLLBACK_DIR" >/dev/null 2>&1); then
+    fail "migrate up should have failed on broken 0007_broken_tx.sql"
+  else
+    PROBE_EXISTS="$(psql -X -t -A -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" \
+      -c "SELECT to_regclass('public.migration_rollback_probe') IS NOT NULL;")"
+    TRACKED_0007="$(psql -X -t -A -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" \
+      -c "SELECT count(*) FROM schema_migrations WHERE version = '0007';")"
+    if [ "$PROBE_EXISTS" = "f" ] && [ "$TRACKED_0007" = "0" ]; then
+      pass "failed migration rolls back DDL and schema_migrations atomically"
+    else
+      fail "rollback incomplete: probe_exists=$PROBE_EXISTS tracked_0007=$TRACKED_0007"
+    fi
+  fi
 fi
 
 # ------------------------------------------------------------------ Summary

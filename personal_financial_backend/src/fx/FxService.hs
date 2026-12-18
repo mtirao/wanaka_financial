@@ -239,7 +239,7 @@ backfillDateRange env fromDay toDay
           env.logWarningFn
             ( "could not query fx_rate_snapshots ("
                 <> err
-                <> ") -- apply db/migrations/2026-12-fx-rate-snapshots.sql first"
+                <> ") -- run 'wanaka-personal-financial-backend migrate up' first"
             )
           pure (0, 0, length allDays)
         Right ds -> do

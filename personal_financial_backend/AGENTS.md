@@ -27,6 +27,8 @@ stack test                                                      # run unit test 
 stack exec wanaka-personal-financial-backend                    # run on :4000 (reads ./application.conf)
 PORT=4013 stack exec wanaka-personal-financial-backend          # another port
 stack exec wanaka-personal-financial-backend -- --openapi > openapi.json   # dump the OpenAPI spec, no DB needed
+stack exec wanaka-personal-financial-backend -- migrate up [--dir PATH]    # apply pending SQL migrations atomically
+stack exec wanaka-personal-financial-backend -- migrate status [--dir PATH] # show applied/pending migrations
 stack exec wanaka-personal-financial-backend -- user add <username>        # create a user (password asked twice, not echoed;
 stack exec wanaka-personal-financial-backend -- user password <username>   # or the first line of stdin when piped)
 stack exec wanaka-personal-financial-backend -- invite create [--uses N] [--days D] [--note TEXT] [--code CODE]
@@ -41,8 +43,8 @@ Setup (once):
 
 ```bash
 createdb wanaka_personal_financial
-psql -d wanaka_personal_financial -f db/schema.sql
 cp application.conf.example application.conf          # then set the DB user/password
+stack exec wanaka-personal-financial-backend -- migrate up
 ../scripts/migrate_from_microservices.sh              # optional: import users, profiles and financial data from the old DBs
 ```
 
@@ -69,10 +71,12 @@ src/
   domain/InvestorProfilePolicy.hs  the yearly-review rule: Standing (Missing | Expired due | Current due), reviewDueAt
   db/Tables.hs            Rel8 schemas: users, sessions, profiles, assets, valuations, expenses, preferences,
                           investor_profiles
+  db/Migration.hs         tracked PostgreSQL migrations (schema_migrations, SHA-256 drift check, pg_advisory_xact_lock)
   db/*Repo.hs             queries; DbError.hs maps hasql UsageError (SQLSTATE) → HTTP errors
   dto/                    request/response types (AuthDTO, ProfileDTO, FxDTO, NetWorthDTO, HoldingDTO, ExpenseDTO,
                           PreferencesDTO, InvestorProfileDTO), ApiError, JsonOptions, Validation
-db/schema.sql             tables, constraints and indexes (no migration tool; apply by hand)
+db/migrations/            ordered versioned SQL migrations (NNNN_slug.sql), applied via `migrate up` and pre-deploy Cloud Run Job
+db/schema.sql             cumulative reference schema snapshot (kept in sync with db/migrations/)
 ../scripts/migrate_from_microservices.sh   one-off import from wanaka_authentication / wanaka_profiles / wanaka_financial (at repo root)
                                         (not wanaka_investor_profile: its DB was empty when merged)
 ```

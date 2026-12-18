@@ -1,4 +1,5 @@
--- Additive migration for the NudgeFin behavioral nudges & savings goal feature.
+-- 0002_nudges.sql
+-- Additive migration for behavioral nudges & savings goals.
 -- Safe to run on an existing Supabase / PostgreSQL database.
 
 ALTER TABLE expenses

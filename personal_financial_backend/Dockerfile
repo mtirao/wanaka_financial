@@ -40,10 +40,12 @@ RUN useradd --system --create-home --uid 10001 appuser
 WORKDIR /app
 
 COPY --from=builder /out/wanaka-personal-financial-backend /app/wanaka-personal-financial-backend
+COPY db/migrations /app/db/migrations
 COPY public /app/public
 
 ENV PORT=8080 \
     STATIC_DIR=/app/public \
+    MIGRATIONS_DIR=/app/db/migrations \
     SESSION_SECURE_COOKIE=true \
     DB_POOL_SIZE=5 \
     PGSSLMODE=require

@@ -11,6 +11,7 @@ database {
   port = 5432
   # sslmode = "require"  # required for Supabase / managed Postgres
   # pool_size = 10       # DB_POOL_SIZE overrides (use 5 on Cloud Run + Supabase Session Pooler)
+  # migrations_dir = "db/migrations"  # MIGRATIONS_DIR overrides
 }
 
 server {

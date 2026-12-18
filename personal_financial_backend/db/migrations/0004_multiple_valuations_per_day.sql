@@ -1,3 +1,4 @@
+-- 0004_multiple_valuations_per_day.sql
 -- Allow multiple valuations for the same asset on the same calendar date
 -- so every re-evaluation is recorded as a new historical entry (ordered by valued_at DESC, created_at DESC).
 -- Safe to run on an existing Supabase / PostgreSQL database.

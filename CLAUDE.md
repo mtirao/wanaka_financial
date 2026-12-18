@@ -62,7 +62,7 @@ Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/financial`
 | Script | Usage |
 | --- | --- |
 | `scripts/dev-stack.sh` | `start\|stop\|restart\|status\|logs [backend\|web] [--no-build] [--force]` — manages local backend (`:4000`) and Vite (`:5173`), storing state in `.dev-stack/`. |
-| `scripts/deploy-gcp.sh` | `setup` or `deploy [--skip-build]` — builds React SPA, stages `dist/` into `personal_financial_backend/public/`, submits Cloud Build (`cloudbuild.yaml`), and deploys to Cloud Run. |
+| `scripts/deploy-gcp.sh` | `setup`, `deploy [--skip-build] [--skip-migrate]`, or `migrate [TAG]` — builds React SPA, stages `dist/` into `personal_financial_backend/public/`, submits Cloud Build (`cloudbuild.yaml`), runs the pre-deploy Cloud Run migration job (`personal-financial-migrate`), and deploys to Cloud Run. |
 | `scripts/test-endpoints.sh` | Runs the end-to-end `curl` API test suite against a throwaway PostgreSQL DB (or existing `BASE_URL=... TEST_USER=... TEST_PASS=...`). Set `NO_BUILD=1` to skip `stack build`. |
 | `scripts/generate-api-client.sh` | `[path/to/openapi.json]` or `--check` — normalizes `personal_financial_backend/openapi.json` and regenerates `personal_financial_ios/Packages/PersonalFinancialKit/Sources/WanakaAPI/Generated/`. |
 | `scripts/generate-android-api-client.sh` | `[path/to/openapi.json]` or `--check` — normalizes `personal_financial_backend/openapi.json` and regenerates `personal_financial_android/core/src/generated/kotlin/`. |
@@ -83,6 +83,11 @@ Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/financial`
 - Regenerate OpenAPI spec (no DB needed):
   ```bash
   (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- --openapi > openapi.json)
+  ```
+- Run database migrations:
+  ```bash
+  (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- migrate status)
+  (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- migrate up)
   ```
 - Manage users:
   ```bash

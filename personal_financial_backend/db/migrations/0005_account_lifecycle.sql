@@ -1,14 +1,24 @@
--- Migration: self-service account lifecycle (email verification, beta invite codes, single-use auth tokens).
--- Safe to run multiple times against existing local or Supabase databases.
+-- 0005_account_lifecycle.sql
+-- Self-service account lifecycle (email verification, beta invite codes, single-use auth tokens).
+-- Safe to run against existing local or Supabase databases without altering already-unverified users.
 
-ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS email_verified_at timestamptz;
-
--- Grandfather all pre-existing CLI-created users as verified so enabling
--- email verification never locks out existing accounts.
-UPDATE users
-   SET email_verified_at = created_at
- WHERE email_verified_at IS NULL;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+          FROM information_schema.columns
+         WHERE table_schema = current_schema()
+           AND table_name = 'users'
+           AND column_name = 'email_verified_at'
+    ) THEN
+        ALTER TABLE users ADD COLUMN email_verified_at timestamptz;
+        -- Grandfather all pre-existing CLI-created users as verified so enabling
+        -- email verification never locks out existing accounts.
+        UPDATE users
+           SET email_verified_at = created_at
+         WHERE email_verified_at IS NULL;
+    END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS invite_codes (
     code        text        PRIMARY KEY CHECK (length(code) BETWEEN 4 AND 64),

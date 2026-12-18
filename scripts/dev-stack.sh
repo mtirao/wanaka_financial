@@ -196,6 +196,20 @@ start_one() {
   printf '\n===== %s  start %s =====\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$label" >>"$log"
   # Load local secret/email env vars for backend when scripts/env.local.sh exists (git-ignored).
   local env_file="$PROJECT_ROOT/scripts/env.local.sh"
+  if [ "$s" = "backend" ]; then
+    info "${DIM}applying database migrations (migrate up)…${RESET}"
+    if ! (
+      if [ -f "$env_file" ]; then
+        # shellcheck disable=SC1090
+        . "$env_file"
+      fi
+      cd "$(svc "$s" dir)" && stack exec wanaka-personal-financial-backend -- migrate up
+    ) >>"$log" 2>&1; then
+      fail "$label: database migrations failed — last log lines:"
+      tail -n 15 "$log" | sed 's/^/    /' >&2
+      return 1
+    fi
+  fi
   # Job control (set -m) gives the background job its own process group, so stop can
   # take down the whole tree (npm → vite, stack → binary, mix → beam).
   set -m

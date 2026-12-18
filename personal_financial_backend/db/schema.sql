@@ -1,5 +1,6 @@
--- wanaka_personal_financial schema. Apply with:
---   createdb wanaka_personal_financial && psql -d wanaka_personal_financial -f db/schema.sql
+-- wanaka_personal_financial cumulative reference schema (equivalent to migrations 0001..0006).
+-- Prefer running tracked migrations for both fresh and existing databases:
+--   stack exec wanaka-personal-financial-backend -- migrate up
 -- Every user-owned row references users (id); deleting a user deletes their data.
 
 CREATE TABLE IF NOT EXISTS users (

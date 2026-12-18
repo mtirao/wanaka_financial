@@ -1,5 +1,6 @@
--- Migration: persist daily USD-anchored FX rate snapshots for historical net-worth conversion
--- and cold-start / offline resilience. Safe to run multiple times.
+-- 0006_fx_rate_snapshots.sql
+-- Persist daily USD-anchored FX rate snapshots for historical net-worth conversion
+-- and cold-start / offline resilience. Safe to run on existing databases.
 
 CREATE TABLE IF NOT EXISTS fx_rate_snapshots (
     as_of       date        NOT NULL,

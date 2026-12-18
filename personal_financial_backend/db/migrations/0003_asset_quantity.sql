@@ -1,3 +1,4 @@
+-- 0003_asset_quantity.sql
 -- Additive migration to store how many shares/units the user holds for equity assets.
 -- Safe to run on an existing Supabase / PostgreSQL database.
 

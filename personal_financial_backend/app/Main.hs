@@ -39,6 +39,14 @@ import EquityService (EquityConfig (..), defaultEquityConfig, newEquityEnv)
 import FxClient (parseFxProvider)
 import FxService (FxConfig (..), backfillDateRange, defaultFxConfig, newFxEnv, syncTodaySnapshot)
 import Fx (FxSnapshot (..))
+import Migration
+  ( AppliedMigration (..),
+    MigrationFile (..),
+    MigrationRunResult (..),
+    MigrationStatus (..),
+    getMigrationStatus,
+    runMigrationsUp,
+  )
 import Password (hashPassword)
 import Server (appWithStatic)
 import Session (SessionConfig (..))
@@ -266,12 +274,16 @@ main =
     ["invite", "revoke", code] -> withPool $ \pool -> revokeInviteCmd pool (pack code)
     ["fx", "snapshot"] -> withPoolAndConf fxSnapshotCmd
     ("fx" : "backfill" : rest) -> withPoolAndConf $ \conf pool -> fxBackfillCmd conf pool rest
+    ("migrate" : "up" : rest) -> withPoolAndConf $ \conf pool -> migrateUpCmd conf pool rest
+    ("migrate" : "status" : rest) -> withPoolAndConf $ \conf pool -> migrateStatusCmd conf pool rest
     [] -> runServer
     _ ->
       die . unlines $
         [ "Usage:"
         , "  wanaka-personal-financial-backend                                          run the server"
         , "  wanaka-personal-financial-backend --openapi                                print the OpenAPI spec"
+        , "  wanaka-personal-financial-backend migrate up [--dir PATH]                  apply pending SQL migrations"
+        , "  wanaka-personal-financial-backend migrate status [--dir PATH]              show applied/pending migrations"
         , "  wanaka-personal-financial-backend user add <username>                      create a user (asks for the password)"
         , "  wanaka-personal-financial-backend user password <username>                 change a user's password"
         , "  wanaka-personal-financial-backend invite create [--uses N] [--days D] [--note TEXT] [--code CODE]"
@@ -574,3 +586,95 @@ fxBackfillCmd conf pool args = do
       Just d -> go mF (Just d) rest
       Nothing -> die ("Invalid --to date (expected YYYY-MM-DD): " ++ s)
     go _ _ (flag : _) = die ("Unknown fx backfill option: " ++ flag)
+
+-- ---------------------------------------------------------- DB migrations
+
+resolveMigrationsDir :: C.Config -> Maybe FilePath -> IO FilePath
+resolveMigrationsDir conf mFlagDir = do
+  envDir <- lookupNonEmptyEnv "MIGRATIONS_DIR"
+  confDir <- C.lookup conf "database.migrations_dir" :: IO (Maybe FilePath)
+  pure $ case mFlagDir of
+    Just d -> d
+    Nothing -> case envDir of
+      Just d -> d
+      Nothing -> fromMaybe "db/migrations" confDir
+
+parseMigrateDirArg :: String -> [String] -> IO (Maybe FilePath)
+parseMigrateDirArg _ [] = pure Nothing
+parseMigrateDirArg _ ["--dir", dir] = pure (Just dir)
+parseMigrateDirArg subcmd _ =
+  die ("Usage: wanaka-personal-financial-backend migrate " ++ subcmd ++ " [--dir PATH]")
+
+migrateUpCmd :: C.Config -> P.Pool -> [String] -> IO ()
+migrateUpCmd conf pool args = do
+  mFlagDir <- parseMigrateDirArg "up" args
+  dir <- resolveMigrationsDir conf mFlagDir
+  runMigrationsUp dir pool >>= \case
+    Left err -> die ("Migration failed: " ++ T.unpack err)
+    Right res ->
+      if null res.newlyApplied
+        then
+          putStrLn $
+            "Database is already up to date ("
+              ++ show res.totalApplied
+              ++ " migrations applied)."
+        else do
+          mapM_
+            ( \a ->
+                putStrLn $
+                  "  [applied] "
+                    ++ T.unpack a.version
+                    ++ "_"
+                    ++ T.unpack a.name
+                    ++ ".sql ("
+                    ++ show a.executionMs
+                    ++ "ms)"
+            )
+            res.newlyApplied
+          putStrLn $
+            "Applied "
+              ++ show (length res.newlyApplied)
+              ++ " migration(s) ("
+              ++ show res.totalApplied
+              ++ " total)."
+
+migrateStatusCmd :: C.Config -> P.Pool -> [String] -> IO ()
+migrateStatusCmd conf pool args = do
+  mFlagDir <- parseMigrateDirArg "status" args
+  dir <- resolveMigrationsDir conf mFlagDir
+  getMigrationStatus dir pool >>= \case
+    Left err -> die ("Could not read migration status: " ++ T.unpack err)
+    Right (entries, orphans) -> do
+      let hasMismatch = any (\(_, st) -> case st of StatusChecksumMismatch _ _ -> True; _ -> False) entries
+      mapM_ printEntry entries
+      mapM_
+        ( \a ->
+            putStrLn $
+              "  [missing-file] "
+                ++ T.unpack a.version
+                ++ "_"
+                ++ T.unpack a.name
+                ++ ".sql (applied "
+                ++ show a.appliedAt
+                ++ ")"
+        )
+        orphans
+      if hasMismatch
+        then die "One or more applied migrations have checksum mismatches."
+        else pure ()
+  where
+    printEntry :: (MigrationFile, MigrationStatus) -> IO ()
+    printEntry (f, st) =
+      putStrLn $ case st of
+        StatusApplied a ->
+          "  [applied]  " ++ f.filename ++ " (" ++ show a.executionMs ++ "ms, " ++ show a.appliedAt ++ ")"
+        StatusPending ->
+          "  [pending]  " ++ f.filename
+        StatusChecksumMismatch a actual ->
+          "  [MISMATCH] "
+            ++ f.filename
+            ++ " (db="
+            ++ T.unpack (T.take 12 a.checksum)
+            ++ " disk="
+            ++ T.unpack (T.take 12 actual)
+            ++ ")"
