@@ -16,6 +16,7 @@ struct LoginView: View {
     @State private var editingServer = false
     @State private var showingRegister = false
     @State private var showingForgotPassword = false
+    @State private var activeLegalDocument: LegalDocumentKind?
     @State private var authConfig: AuthConfig?
     @FocusState private var focus: Field?
 
@@ -113,6 +114,15 @@ struct LoginView: View {
                     } label: {
                         Label("Server: \(session.serverURL.host() ?? "")\(session.serverURL.port.map { ":\($0)" } ?? "")", systemImage: "server.rack")
                     }
+                    HStack(spacing: 12) {
+                        Button("Privacy Policy") {
+                            activeLegalDocument = .privacyPolicy
+                        }
+                        Text("·").accessibilityHidden(true)
+                        Button("Terms of Service") {
+                            activeLegalDocument = .termsOfService
+                        }
+                    }
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -129,6 +139,9 @@ struct LoginView: View {
         }
         .sheet(isPresented: $showingForgotPassword) {
             ForgotPasswordSheet()
+        }
+        .sheet(item: $activeLegalDocument) { kind in
+            LegalDocumentSheet(kind: kind)
         }
         .task(id: session.serverURL) {
             authConfig = try? await session.api.authConfig()

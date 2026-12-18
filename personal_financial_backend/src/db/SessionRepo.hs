@@ -2,9 +2,11 @@
 module SessionRepo
   ( insertSession,
     findActiveSession,
+    extendSessionExpiry,
     deleteSession,
     deleteUserSessions,
     deleteExpiredSessions,
+    deleteExpiredAuthTokens,
   )
 where
 
@@ -32,6 +34,25 @@ findActiveSession hash now pool =
     where_ (u.userId ==. s.userId &&. u.status ==. lit "enabled")
     pure (s, u)
 
+-- | Extend a session's expiry monotonically (only moves @expires_at@ forward).
+extendSessionExpiry :: Text -> UTCTime -> Pool -> IO (Either UsageError ())
+extendSessionExpiry hash newExpiresAt pool =
+  use pool . statement () . run_ $
+    update
+      Update
+        { target = sessionSchema,
+          from = pure (),
+          set = \_ row ->
+            Session
+              { tokenHash = row.tokenHash,
+                userId = row.userId,
+                createdAt = row.createdAt,
+                expiresAt = lit newExpiresAt
+              },
+          updateWhere = \_ row -> row.tokenHash ==. lit hash &&. row.expiresAt <. lit newExpiresAt,
+          returning = NoReturning
+        }
+
 deleteSession :: Text -> Pool -> IO (Either UsageError ())
 deleteSession hash pool =
   use pool . statement () . run_ $
@@ -55,13 +76,25 @@ deleteUserSessions uid pool =
           returning = NoReturning
         }
 
--- | Housekeeping, run on every sign-in.
+-- | Housekeeping: delete expired sessions (run on login and periodically in background).
 deleteExpiredSessions :: UTCTime -> Pool -> IO (Either UsageError ())
 deleteExpiredSessions now pool =
   use pool . statement () . run_ $
     delete
       Delete
         { from = sessionSchema,
+          using = pure (),
+          deleteWhere = \_ row -> row.expiresAt <=. lit now,
+          returning = NoReturning
+        }
+
+-- | Housekeeping: delete expired single-use auth tokens.
+deleteExpiredAuthTokens :: UTCTime -> Pool -> IO (Either UsageError ())
+deleteExpiredAuthTokens now pool =
+  use pool . statement () . run_ $
+    delete
+      Delete
+        { from = authTokenSchema,
           using = pure (),
           deleteWhere = \_ row -> row.expiresAt <=. lit now,
           returning = NoReturning

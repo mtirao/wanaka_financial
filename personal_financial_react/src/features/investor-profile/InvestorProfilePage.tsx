@@ -51,12 +51,19 @@ export function InvestorProfilePage() {
   else if (isError) content = <ErrorState message={error.message} onRetry={() => refetch()} />
   else if (profile === null)
     content = (
-      <EmptyState
-        icon={<ChartPie className="size-7" />}
-        title="Discover your investor profile"
-        description="Answer eight quick questions about your finances and your comfort with risk to get a risk profile and a suggested asset allocation. It’s required before you add assets, debts or expenses, and you’ll review it once a year."
-        action={<Button onClick={() => setAssessing(true)}>Take the assessment</Button>}
-      />
+      <div className="space-y-6">
+        <EmptyState
+          icon={<ChartPie className="size-7" />}
+          title="Discover your investor profile"
+          description="Answer eight quick questions about your finances and your comfort with risk to get a risk profile and a suggested asset allocation. It’s required before you add assets, debts or expenses, and you’ll review it once a year."
+          action={<Button onClick={() => setAssessing(true)}>Take the assessment</Button>}
+        />
+        <p className="flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <Info className="mt-px size-3.5 shrink-0" aria-hidden />
+          Investor profile results and suggested allocations are general informational guidance, not
+          personal financial, investment, or tax advice.
+        </p>
+      </div>
     )
   else content = <ProfileResult profile={profile} standing={standing} onReview={() => setAssessing(true)} />
 

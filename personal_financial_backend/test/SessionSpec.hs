@@ -2,6 +2,7 @@ module SessionSpec (spec) where
 
 import Data.Char (isAlphaNum, isHexDigit, isLower)
 import qualified Data.Text as T
+import Data.Time (UTCTime (..), addUTCTime, fromGregorian)
 import Test.Hspec
 import Web.Cookie
 
@@ -9,8 +10,15 @@ import Session
 
 spec :: Spec
 spec = describe "Session" $ do
-  let cfgInsecure = SessionConfig {ttl = 3600, rememberTtl = 30 * 86400, secureCookie = False}
-      cfgSecure = SessionConfig {ttl = 3600, rememberTtl = 30 * 86400, secureCookie = True}
+  let cfgInsecure =
+        SessionConfig
+          { ttl = 3600,
+            rememberTtl = 30 * 86400,
+            secureCookie = False,
+            slidingExpiry = True,
+            cleanupIntervalSeconds = 3600
+          }
+      cfgSecure = cfgInsecure {secureCookie = True}
 
   describe "cookieName" $ do
     it "is wanaka_session" $ do
@@ -85,3 +93,27 @@ spec = describe "Session" $ do
       setCookieMaxAge c1 `shouldBe` Just 0
       setCookieSecure c1 `shouldBe` False
       setCookieSecure c2 `shouldBe` True
+
+  describe "nextSlidingExpiry" $ do
+    let now = UTCTime (fromGregorian 2026 12 18) 36000
+        cfgFixed = cfgInsecure {slidingExpiry = False}
+
+    it "returns Nothing when slidingExpiry is disabled or session already expired" $ do
+      nextSlidingExpiry cfgFixed now (addUTCTime 600 now) `shouldBe` Nothing
+      nextSlidingExpiry cfgInsecure now now `shouldBe` Nothing
+      nextSlidingExpiry cfgInsecure now (addUTCTime (-10) now) `shouldBe` Nothing
+
+    it "throttles browser-session extensions until fewer than half of ttl remains" $ do
+      -- 40 min left out of 60 min: no DB write needed
+      nextSlidingExpiry cfgInsecure now (addUTCTime 2400 now) `shouldBe` Nothing
+      -- Exactly 30 min left: still not below halfway
+      nextSlidingExpiry cfgInsecure now (addUTCTime 1800 now) `shouldBe` Nothing
+      -- 25 min left (< 30 min): slides forward to now + 60 min
+      nextSlidingExpiry cfgInsecure now (addUTCTime 1500 now) `shouldBe` Just (addUTCTime 3600 now)
+
+    it "throttles persistent remember-me extensions until fewer than half of rememberTtl remains" $ do
+      -- 20 days left out of 30 days: no DB write needed
+      nextSlidingExpiry cfgInsecure now (addUTCTime (20 * 86400) now) `shouldBe` Nothing
+      -- 10 days left (< 15 days, > 60 min): slides forward to now + 30 days
+      nextSlidingExpiry cfgInsecure now (addUTCTime (10 * 86400) now)
+        `shouldBe` Just (addUTCTime (30 * 86400) now)

@@ -130,6 +130,21 @@ final class SessionStore {
         signOutLocally(notice: "You have been signed out from all devices.")
     }
 
+    func exportAccountData() async throws -> AccountExportFile {
+        try await run { try await $0.exportAccountData() }
+    }
+
+    func legalPageURL(path: String) -> URL? {
+        guard var components = URLComponents(url: serverURL, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        let normalized = path.hasPrefix("/") ? path : "/\(path)"
+        components.path = normalized
+        components.query = nil
+        components.fragment = nil
+        return components.url
+    }
+
     func deleteAccount(password: String) async throws {
         try await run { try await $0.deleteAccount(password: password) }
         signOutLocally(notice: "Your account and all associated data have been permanently deleted.")

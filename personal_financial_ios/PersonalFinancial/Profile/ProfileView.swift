@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import PersonalFinancialKit
 
 struct ProfileView: View {
@@ -14,6 +15,13 @@ struct ProfileView: View {
     @State private var resendingVerification = false
     @State private var securityBanner: String?
     @State private var securityError: String?
+    @State private var isExportingData = false
+    @State private var exportDocument: JSONExportDocument?
+    @State private var exportFilename = "wanaka-account-export.json"
+    @State private var showingFileExporter = false
+    @State private var exportNotice: String?
+    @State private var exportError: String?
+    @State private var activeLegalDocument: LegalDocumentKind?
 
     var body: some View {
         List {
@@ -117,6 +125,42 @@ struct ProfileView: View {
                 }
 
                 Section {
+                    if let exportNotice {
+                        Label(exportNotice, systemImage: "checkmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.brand)
+                    }
+                    if let exportError {
+                        Label(exportError, systemImage: "exclamationmark.triangle")
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                    }
+                    Button {
+                        startExport()
+                    } label: {
+                        if isExportingData {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Preparing export…")
+                            }
+                        } else {
+                            Label("Export my data (JSON)", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    .disabled(isExportingData)
+                    Button("Privacy Policy", systemImage: "checkmark.shield") {
+                        activeLegalDocument = .privacyPolicy
+                    }
+                    Button("Terms of Service", systemImage: "doc.text") {
+                        activeLegalDocument = .termsOfService
+                    }
+                } header: {
+                    Text("Data & privacy")
+                } footer: {
+                    Text("Download a portable JSON archive of your profile, holdings, valuations, expenses, shopping lists, and nudges.")
+                }
+
+                Section {
                     Button("Delete account", systemImage: "trash", role: .destructive) {
                         deletingAccount = true
                     }
@@ -157,6 +201,26 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $deletingAccount) {
             DeleteAccountSheet()
+        }
+        .sheet(item: $activeLegalDocument) { kind in
+            LegalDocumentSheet(kind: kind)
+        }
+        .fileExporter(
+            isPresented: $showingFileExporter,
+            document: exportDocument ?? JSONExportDocument(),
+            contentType: .json,
+            defaultFilename: exportFilename
+        ) { result in
+            switch result {
+            case .success:
+                exportError = nil
+                exportNotice = "Exported \(exportFilename)."
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError {
+                    exportNotice = nil
+                    exportError = error.localizedDescription
+                }
+            }
         }
         .confirmationDialog("Sign out everywhere?", isPresented: $confirmingLogoutAll, titleVisibility: .visible) {
             Button("Sign out all devices", role: .destructive) {
@@ -253,6 +317,23 @@ struct ProfileView: View {
                     Text(value)
                         .font(monospaced ? .caption.monospaced() : .subheadline.weight(.medium))
                 }
+            }
+        }
+    }
+
+    private func startExport() {
+        isExportingData = true
+        exportNotice = nil
+        exportError = nil
+        Task {
+            defer { isExportingData = false }
+            do {
+                let archive = try await session.exportAccountData()
+                exportDocument = JSONExportDocument(data: archive.data)
+                exportFilename = archive.filename
+                showingFileExporter = true
+            } catch {
+                exportError = (error as? APIError)?.errorDescription ?? error.localizedDescription
             }
         }
     }

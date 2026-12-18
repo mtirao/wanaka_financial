@@ -69,6 +69,16 @@ public struct RegisterResult: Equatable, Sendable {
     }
 }
 
+public struct AccountExportFile: Equatable, Sendable {
+    public let data: Data
+    public let filename: String
+
+    public init(data: Data, filename: String) {
+        self.data = data
+        self.filename = filename
+    }
+}
+
 public struct LoginCredentials: Encodable, Sendable {
     public var username: String
     public var password: String

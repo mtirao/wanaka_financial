@@ -11,6 +11,8 @@ import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { ExpensesPage } from '@/features/expenses/ExpensesPage'
 import { HomePage } from '@/features/home/HomePage'
 import { InvestorProfilePage } from '@/features/investor-profile/InvestorProfilePage'
+import { PrivacyPolicyPage } from '@/features/legal/PrivacyPolicyPage'
+import { TermsOfServicePage } from '@/features/legal/TermsOfServicePage'
 import { NudgesPage } from '@/features/nudges/NudgesPage'
 import { OverviewPage } from '@/features/net-worth/OverviewPage'
 import { ProfilePage } from '@/features/profile/ProfilePage'
@@ -19,6 +21,8 @@ import { ShoppingPage } from '@/features/shopping/ShoppingPage'
 
 const router = createBrowserRouter([
   { path: '/', element: <HomePage /> },
+  { path: '/privacy', element: <PrivacyPolicyPage /> },
+  { path: '/terms', element: <TermsOfServicePage /> },
   { path: '/verify-email', element: <VerifyEmailPage /> },
   {
     element: <GuestOnly />,

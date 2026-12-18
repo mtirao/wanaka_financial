@@ -280,9 +280,13 @@ struct EquityInsightsSheet: View {
                     .background(Color.brand.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
 
-                Text("Technical signals are informational only and do not constitute financial advice.")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                Label(
+                    "Technical indicators, signals, and AI summaries are for informational purposes only and do not constitute financial, investment, or tax advice.",
+                    systemImage: "info.circle"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
         }

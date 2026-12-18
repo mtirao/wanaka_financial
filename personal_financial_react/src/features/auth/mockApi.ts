@@ -113,6 +113,34 @@ export const mockAuthApi: AuthApi = {
     clearSession()
   },
 
+  async exportAccountData() {
+    await delay(300)
+    const now = new Date().toISOString()
+    return {
+      filename: `wanaka-account-export-${now.slice(0, 10)}.json`,
+      data: {
+        schemaVersion: 1,
+        exportedAt: now,
+        account: {
+          id: mockUser.id,
+          username: mockUser.email,
+          status: 'enabled',
+          emailVerified: mockUser.emailVerified,
+          emailVerifiedAt: mockUser.emailVerified ? now : null,
+          createdAt: now,
+        },
+        profile: null,
+        preferences: { baseCurrency: 'USD' },
+        investorProfile: null,
+        assets: [],
+        valuations: [],
+        expenses: [],
+        shopping: { stores: [], products: [], lists: [] },
+        nudges: { goal: null, logs: [] },
+      },
+    }
+  },
+
   async deleteAccount(password) {
     await delay(300)
     if (password !== mockPassword) {

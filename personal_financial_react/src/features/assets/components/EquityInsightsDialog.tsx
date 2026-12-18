@@ -1,4 +1,4 @@
-import { Check, RefreshCw, Sparkles, TrendingDown, TrendingUp, Minus } from 'lucide-react'
+import { Check, Info, RefreshCw, Sparkles, TrendingDown, TrendingUp, Minus } from 'lucide-react'
 import { useState } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -274,8 +274,10 @@ function EquityInsightsBody({
         </div>
       )}
 
-      <p className="text-[11px] text-slate-400 dark:text-slate-500">
-        Technical signals are informational only and do not constitute financial advice.
+      <p className="flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        Technical indicators, signals, and AI summaries are for informational purposes only and do
+        not constitute financial, investment, or tax advice.
       </p>
 
       <DialogActions>

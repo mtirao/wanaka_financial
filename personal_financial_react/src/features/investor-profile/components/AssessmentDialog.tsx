@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CalendarClock, Coins, Leaf, LifeBuoy, PiggyBank, TrendingDown } from 'lucide-react'
+import { CalendarClock, Coins, Info, Leaf, LifeBuoy, PiggyBank, TrendingDown } from 'lucide-react'
 import { useForm, type UseFormRegisterReturn } from 'react-hook-form'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -164,6 +164,12 @@ function AssessmentForm({ profile, onDone }: { profile: InvestorProfile | null; 
           </span>
         </label>
       </section>
+
+      <p className="flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <Info className="mt-px size-3.5 shrink-0" aria-hidden />
+        This assessment generates general informational guidance based on your answers and does not
+        constitute personal financial, investment, or tax advice.
+      </p>
 
       <DialogActions>
         <Button type="button" variant="secondary" onClick={onDone}>

@@ -126,6 +126,12 @@ struct AssessmentSheet: View {
                     }
                     .tint(.brand)
                 }
+
+                Section {
+                    Label("This assessment generates general informational guidance based on your answers and does not constitute personal financial, investment, or tax advice.", systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             .formStyle(.grouped)
             .navigationTitle(profile == nil ? "Investor profile assessment" : "Retake the assessment")

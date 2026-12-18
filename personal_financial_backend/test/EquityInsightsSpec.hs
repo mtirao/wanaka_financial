@@ -1,9 +1,11 @@
 module EquityInsightsSpec (spec) where
 
 import Control.Concurrent (threadDelay)
+import Control.Concurrent.Async (replicateConcurrently)
+import Control.Exception (SomeException, try)
 import Data.Aeson (Value (..), decode, encode)
 import qualified Data.Aeson.KeyMap as KM
-import Data.IORef (atomicModifyIORef', newIORef, readIORef)
+import Data.IORef (atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Maybe (isJust)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -16,11 +18,16 @@ import Test.Hspec
 
 import AnthropicClient (buildPrompt, parseAnthropicResponse)
 import EquityCache
-  ( cacheInsertAt,
+  ( CacheLookupResult (..),
+    cacheInsertAt,
+    cacheInsertWithStaleAt,
     cacheLookupAt,
+    cacheLookupWithStaleAt,
     cacheSize,
     mapConcurrentlyBounded,
+    newSingleFlight,
     newTtlCache,
+    singleFlight,
   )
 import EquityController (analyzeEquityHandler, extractEquityTickers, normalizeTicker)
 import EquityIndicators
@@ -31,10 +38,16 @@ import EquityIndicators
   )
 import EquityInsightDTO (EquityInsightDTO (..))
 import EquityService
-  ( EquityConfig (..),
+  ( AiQuotaExceeded (..),
+    EquityConfig (..),
+    EquityServiceError (..),
     analyzeTickers,
+    analyzeTickersForUser,
     defaultEquityConfig,
     newStubEquityEnv,
+    newStubEquityEnvWithClock,
+    newStubEquityEnvWithRichFetch,
+    staleMarketDataNotice,
   )
 import EquitySignals
   ( EquitySignal (..),
@@ -42,6 +55,7 @@ import EquitySignals
     computeSignal,
     defaultSignalConfig,
   )
+import MarketDataProvider (MarketDataError (..), MarketDataErrorKind (..))
 import Tables (Asset (..))
 import YahooFinanceClient (parseYahooChart, yahooChartUrl)
 
@@ -276,6 +290,30 @@ spec = describe "Equity Insights migration" $ do
       peak <- readIORef peakRef
       peak `shouldSatisfy` (<= 2)
 
+    it "singleFlight coalesces concurrent callers for the same key into 1 execution and recovers after exceptions" $ do
+      sf <- newSingleFlight
+      callsRef <- newIORef (0 :: Int)
+      results <- replicateConcurrently 10 $
+        singleFlight sf ("AAPL" :: Text) $ do
+          _ <- atomicModifyIORef' callsRef (\n -> (n + 1, ()))
+          threadDelay 30000
+          pure (42 :: Int)
+      results `shouldBe` replicate 10 42
+      readIORef callsRef `shouldReturn` 1
+
+      -- Failing leader cleans up so subsequent calls succeed
+      errRes <- try (singleFlight sf "BOOM" (fail "boom")) :: IO (Either SomeException Int)
+      errRes `shouldSatisfy` isLeft
+      singleFlight sf "BOOM" (pure 99) `shouldReturn` 99
+
+    it "cacheLookupWithStaleAt distinguishes fresh, stale (within grace), and expired entries" $ do
+      cache <- newTtlCache
+      let t0 = UTCTime (fromGregorian 2026 12 18) 0
+      cacheInsertWithStaleAt t0 60 3600 10 ("AAPL" :: Text) (123 :: Int) cache
+      cacheLookupWithStaleAt (addUTCTime 30 t0) 3600 "AAPL" cache `shouldReturn` CacheFresh 123
+      cacheLookupWithStaleAt (addUTCTime 120 t0) 3600 "AAPL" cache `shouldReturn` CacheStale 123
+      cacheLookupWithStaleAt (addUTCTime 3700 t0) 3600 "AAPL" cache `shouldReturn` CacheMiss
+
   describe "EquityService & EquityController" $ do
     it "validates and normalizes ticker symbols" $ do
       normalizeTicker " aapl " `shouldBe` Right "AAPL"
@@ -392,16 +430,149 @@ spec = describe "Equity Insights migration" $ do
           (\_ _ _ -> pure (Left "not found"))
           (\_ _ _ -> pure (Right Nothing))
           (\_ -> pure Nothing)
-      rBad <- runHandler (analyzeEquityHandler env "bad ticker!" Nothing)
+      rBad <- runHandler (analyzeEquityHandler env "u1" "bad ticker!" Nothing)
       case rBad of
         Left err -> errHTTPCode err `shouldBe` 400
         Right _ -> expectationFailure "expected 400"
 
-      rMissing <- runHandler (analyzeEquityHandler env "NOPE" Nothing)
+      rMissing <- runHandler (analyzeEquityHandler env "u1" "NOPE" Nothing)
       case rMissing of
         Left err -> errHTTPCode err `shouldBe` 404
         Right _ -> expectationFailure "expected 404"
 
+    it "uses a 30-minute default cache TTL and coalesces concurrent Yahoo Finance and Claude calls" $ do
+      defaultEquityConfig.cacheTtlSeconds `shouldBe` 1800
+      fetchCount <- newIORef (0 :: Int)
+      aiCount <- newIORef (0 :: Int)
+      env <-
+        newStubEquityEnv
+          defaultEquityConfig
+          ( \_ _ _ -> do
+              _ <- atomicModifyIORef' fetchCount (\n -> (n + 1, ()))
+              threadDelay 30000
+              pure (Right (trendingUp 60 100.0))
+          )
+          ( \_ _ ev -> do
+              _ <- atomicModifyIORef' aiCount (\n -> (n + 1, ()))
+              threadDelay 30000
+              pure (Right (Just ("Summary for " <> ev.ticker)))
+          )
+          (\_ -> pure (Just "test-api-key"))
+      results <- replicateConcurrently 8 (analyzeTickers env True ["AAPL"])
+      length results `shouldBe` 8
+      all ((== 1) . length) results `shouldBe` True
+      readIORef fetchCount `shouldReturn` 1
+      readIORef aiCount `shouldReturn` 1
+
+    it "enforces per-user hourly and daily AI quotas, exempts cache hits, and isolates users" $ do
+      let t0 = UTCTime (fromGregorian 2026 12 18) 36000
+      clockRef <- newIORef t0
+      aiCount <- newIORef (0 :: Int)
+      let cfg = defaultEquityConfig {aiQuotaHourly = 2, aiQuotaDaily = 3}
+      env <-
+        newStubEquityEnvWithClock
+          cfg
+          (\_ _ _ -> pure (Right (trendingUp 60 100.0)))
+          ( \_ _ ev -> do
+              _ <- atomicModifyIORef' aiCount (\n -> (n + 1, ()))
+              pure (Right (Just ("AI " <> ev.ticker)))
+          )
+          (\_ -> pure (Just "test-api-key"))
+          (readIORef clockRef)
+
+      -- User 1 consumes 2 uncached tickers (reaches hourly limit of 2)
+      r1 <- analyzeTickersForUser env "user-1" True ["AAPL"]
+      r2 <- analyzeTickersForUser env "user-1" True ["MSFT"]
+      r1 `shouldSatisfy` isRight
+      r2 `shouldSatisfy` isRight
+      readIORef aiCount `shouldReturn` 2
+
+      -- Cached ticker ("AAPL") does NOT consume quota
+      rCached <- analyzeTickersForUser env "user-1" True ["AAPL"]
+      rCached `shouldSatisfy` isRight
+      readIORef aiCount `shouldReturn` 2
+
+      -- Non-AI request for an uncached ticker is never quota-limited
+      rNoAi <- analyzeTickersForUser env "user-1" False ["NVDA"]
+      rNoAi `shouldSatisfy` isRight
+
+      -- 3rd uncached AI ticker for user-1 in same hour fails with 429 AI_QUOTA_EXCEEDED
+      rBlocked <- runHandler (analyzeEquityHandler env "user-1" "NVDA" (Just True))
+      case rBlocked of
+        Left err -> do
+          errHTTPCode err `shouldBe` 429
+          lookup "Retry-After" (errHeaders err) `shouldSatisfy` isJust
+          case decode (errBody err) of
+            Just (Object o) -> KM.lookup "errorCode" o `shouldBe` Just (String "AI_QUOTA_EXCEEDED")
+            _ -> expectationFailure "expected JSON ApiError body"
+        Right _ -> expectationFailure "expected 429 AI_QUOTA_EXCEEDED"
+
+      -- User 2 has an independent quota
+      rUser2 <- analyzeTickersForUser env "user-2" True ["NVDA"]
+      rUser2 `shouldSatisfy` isRight
+
+      -- Advance past 1 hour: user-1 gets 1 more (reaching daily limit of 3), then blocked on 4th
+      writeIORef clockRef (addUTCTime 3601 t0)
+      r3 <- analyzeTickersForUser env "user-1" True ["GOOG"]
+      r3 `shouldSatisfy` isRight
+      rDailyBlocked <- analyzeTickersForUser env "user-1" True ["AMZN"]
+      case rDailyBlocked of
+        Left (EquityQuotaError q) -> do
+          q.hourlyLimit `shouldBe` 2
+          q.dailyLimit `shouldBe` 3
+          q.retryAfterSeconds `shouldSatisfy` (> 3600)
+        other -> expectationFailure ("expected EquityQuotaError, got: " <> show other)
+
+    it "serves stale cached data (200 + degraded notice) on transient 429 and returns 503 MARKET_DATA_UNAVAILABLE when cold" $ do
+      let t0 = UTCTime (fromGregorian 2026 12 18) 36000
+      clockRef <- newIORef t0
+      failMode <- newIORef False
+      let cfg = defaultEquityConfig {cacheTtlSeconds = 60, staleCacheTtlSeconds = 3600}
+      env <-
+        newStubEquityEnvWithRichFetch
+          cfg
+          ( \sym _ _ -> do
+              shouldFail <- readIORef failMode
+              if shouldFail
+                then pure (Left (MarketDataError "yahoo" (MarketDataRateLimited (Just 45)) "HTTP 429"))
+                else
+                  if sym == "AAPL"
+                    then pure (Right (trendingUp 60 100.0))
+                    else pure (Left (MarketDataError "yahoo" MarketDataNotFound "not found"))
+          )
+          (\_ _ _ -> pure (Right Nothing))
+          (\_ -> pure Nothing)
+          (readIORef clockRef)
+
+      -- 1. Warm cache for AAPL at t0
+      rWarm <- runHandler (analyzeEquityHandler env "u1" "AAPL" Nothing)
+      rWarm `shouldSatisfy` isRight
+
+      -- 2. Advance past fresh TTL (60s) into stale window (120s) while upstream returns 429
+      writeIORef clockRef (addUTCTime 120 t0)
+      writeIORef failMode True
+      rDegraded <- runHandler (analyzeEquityHandler env "u1" "AAPL" Nothing)
+      case rDegraded of
+        Right dto -> do
+          dto.ticker `shouldBe` "AAPL"
+          dto.aiNote `shouldBe` Just staleMarketDataNotice
+        Left err -> expectationFailure ("expected degraded 200 OK, got: " <> show err)
+
+      -- 3. Cold uncached ticker ("MSFT") during 429 returns 503 MARKET_DATA_UNAVAILABLE + Retry-After
+      rCold503 <- runHandler (analyzeEquityHandler env "u1" "MSFT" Nothing)
+      case rCold503 of
+        Left err -> do
+          errHTTPCode err `shouldBe` 503
+          lookup "Retry-After" (errHeaders err) `shouldBe` Just "45"
+          case decode (errBody err) of
+            Just (Object o) -> KM.lookup "errorCode" o `shouldBe` Just (String "MARKET_DATA_UNAVAILABLE")
+            _ -> expectationFailure "expected JSON ApiError body"
+        Right _ -> expectationFailure "expected 503 MARKET_DATA_UNAVAILABLE"
+
 isLeft :: Either a b -> Bool
 isLeft (Left _) = True
 isLeft (Right _) = False
+
+isRight :: Either a b -> Bool
+isRight (Right _) = True
+isRight (Left _) = False

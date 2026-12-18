@@ -10,6 +10,83 @@ public import Foundation
 extension Components {
     /// Types generated from the `#/components/schemas` section of the OpenAPI document.
     public enum Schemas {
+        /// - Remark: Generated from `#/components/schemas/AccountExportDTO`.
+        public struct AccountExportDTO: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/account`.
+            public var account: Components.Schemas.ExportAccountDTO
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/assets`.
+            public var assets: [Components.Schemas.AssetDTO]
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/expenses`.
+            public var expenses: [Components.Schemas.ExpenseDTO]
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/exportedAt`.
+            public var exportedAt: Components.Schemas.UTCTime
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/investorProfile`.
+            public var investorProfile: Components.Schemas.InvestorProfileDTO?
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/nudges`.
+            public var nudges: Components.Schemas.ExportNudgesDTO
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/preferences`.
+            public var preferences: Components.Schemas.Preferences
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/profile`.
+            public var profile: Components.Schemas.ProfileDTO?
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/schemaVersion`.
+            public var schemaVersion: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/shopping`.
+            public var shopping: Components.Schemas.ExportShoppingDTO
+            /// - Remark: Generated from `#/components/schemas/AccountExportDTO/valuations`.
+            public var valuations: [Components.Schemas.ValuationDTO]
+            /// Creates a new `AccountExportDTO`.
+            ///
+            /// - Parameters:
+            ///   - account:
+            ///   - assets:
+            ///   - expenses:
+            ///   - exportedAt:
+            ///   - investorProfile:
+            ///   - nudges:
+            ///   - preferences:
+            ///   - profile:
+            ///   - schemaVersion:
+            ///   - shopping:
+            ///   - valuations:
+            public init(
+                account: Components.Schemas.ExportAccountDTO,
+                assets: [Components.Schemas.AssetDTO],
+                expenses: [Components.Schemas.ExpenseDTO],
+                exportedAt: Components.Schemas.UTCTime,
+                investorProfile: Components.Schemas.InvestorProfileDTO? = nil,
+                nudges: Components.Schemas.ExportNudgesDTO,
+                preferences: Components.Schemas.Preferences,
+                profile: Components.Schemas.ProfileDTO? = nil,
+                schemaVersion: Swift.Int,
+                shopping: Components.Schemas.ExportShoppingDTO,
+                valuations: [Components.Schemas.ValuationDTO]
+            ) {
+                self.account = account
+                self.assets = assets
+                self.expenses = expenses
+                self.exportedAt = exportedAt
+                self.investorProfile = investorProfile
+                self.nudges = nudges
+                self.preferences = preferences
+                self.profile = profile
+                self.schemaVersion = schemaVersion
+                self.shopping = shopping
+                self.valuations = valuations
+            }
+            public enum CodingKeys: String, CodingKey {
+                case account
+                case assets
+                case expenses
+                case exportedAt
+                case investorProfile
+                case nudges
+                case preferences
+                case profile
+                case schemaVersion
+                case shopping
+                case valuations
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/AllocationTarget`.
         public struct AllocationTarget: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AllocationTarget/alternativesPct`.
@@ -761,6 +838,105 @@ extension Components {
             case beginner = "beginner"
             case intermediate = "intermediate"
             case advanced = "advanced"
+        }
+        /// - Remark: Generated from `#/components/schemas/ExportAccountDTO`.
+        public struct ExportAccountDTO: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ExportAccountDTO/createdAt`.
+            public var createdAt: Components.Schemas.UTCTime
+            /// - Remark: Generated from `#/components/schemas/ExportAccountDTO/emailVerified`.
+            public var emailVerified: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ExportAccountDTO/emailVerifiedAt`.
+            public var emailVerifiedAt: Components.Schemas.UTCTime?
+            /// - Remark: Generated from `#/components/schemas/ExportAccountDTO/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ExportAccountDTO/status`.
+            public var status: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ExportAccountDTO/username`.
+            public var username: Swift.String
+            /// Creates a new `ExportAccountDTO`.
+            ///
+            /// - Parameters:
+            ///   - createdAt:
+            ///   - emailVerified:
+            ///   - emailVerifiedAt:
+            ///   - id:
+            ///   - status:
+            ///   - username:
+            public init(
+                createdAt: Components.Schemas.UTCTime,
+                emailVerified: Swift.Bool,
+                emailVerifiedAt: Components.Schemas.UTCTime? = nil,
+                id: Swift.String,
+                status: Swift.String,
+                username: Swift.String
+            ) {
+                self.createdAt = createdAt
+                self.emailVerified = emailVerified
+                self.emailVerifiedAt = emailVerifiedAt
+                self.id = id
+                self.status = status
+                self.username = username
+            }
+            public enum CodingKeys: String, CodingKey {
+                case createdAt
+                case emailVerified
+                case emailVerifiedAt
+                case id
+                case status
+                case username
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ExportNudgesDTO`.
+        public struct ExportNudgesDTO: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ExportNudgesDTO/goal`.
+            public var goal: Components.Schemas.NudgeGoalDTO?
+            /// - Remark: Generated from `#/components/schemas/ExportNudgesDTO/logs`.
+            public var logs: [Components.Schemas.NudgeLogDTO]
+            /// Creates a new `ExportNudgesDTO`.
+            ///
+            /// - Parameters:
+            ///   - goal:
+            ///   - logs:
+            public init(
+                goal: Components.Schemas.NudgeGoalDTO? = nil,
+                logs: [Components.Schemas.NudgeLogDTO]
+            ) {
+                self.goal = goal
+                self.logs = logs
+            }
+            public enum CodingKeys: String, CodingKey {
+                case goal
+                case logs
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ExportShoppingDTO`.
+        public struct ExportShoppingDTO: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ExportShoppingDTO/lists`.
+            public var lists: [Components.Schemas.ShoppingListDetailDTO]
+            /// - Remark: Generated from `#/components/schemas/ExportShoppingDTO/products`.
+            public var products: [Components.Schemas.ProductDTO]
+            /// - Remark: Generated from `#/components/schemas/ExportShoppingDTO/stores`.
+            public var stores: [Components.Schemas.StoreDTO]
+            /// Creates a new `ExportShoppingDTO`.
+            ///
+            /// - Parameters:
+            ///   - lists:
+            ///   - products:
+            ///   - stores:
+            public init(
+                lists: [Components.Schemas.ShoppingListDetailDTO],
+                products: [Components.Schemas.ProductDTO],
+                stores: [Components.Schemas.StoreDTO]
+            ) {
+                self.lists = lists
+                self.products = products
+                self.stores = stores
+            }
+            public enum CodingKeys: String, CodingKey {
+                case lists
+                case products
+                case stores
+            }
         }
         /// - Remark: Generated from `#/components/schemas/FinancialCapacity`.
         public struct FinancialCapacity: Codable, Hashable, Sendable {

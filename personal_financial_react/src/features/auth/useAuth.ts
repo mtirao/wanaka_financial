@@ -122,6 +122,12 @@ export function useLogoutAll() {
   })
 }
 
+export function useExportAccountData() {
+  return useMutation({
+    mutationFn: authApi.exportAccountData,
+  })
+}
+
 export function useDeleteAccount() {
   const queryClient = useQueryClient()
   return useMutation({

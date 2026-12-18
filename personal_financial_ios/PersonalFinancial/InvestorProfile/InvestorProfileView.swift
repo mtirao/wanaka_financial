@@ -61,6 +61,12 @@ struct InvestorProfileView: View {
                     }
                     .listRowBackground(Color.clear)
                 }
+
+                Section {
+                    Label("Investor profile results and suggested allocations are general informational guidance, not personal financial, investment, or tax advice.", systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .insetGroupedList()

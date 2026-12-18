@@ -129,6 +129,16 @@ export function LoginPage() {
         <ShieldCheck className="size-3.5" />
         Your session is protected with secure, httpOnly cookies.
       </p>
+
+      <p className="mt-3 flex items-center justify-center gap-3 text-xs text-slate-400">
+        <Link to="/privacy" className="hover:text-slate-600 dark:hover:text-slate-200">
+          Privacy Policy
+        </Link>
+        <span aria-hidden>·</span>
+        <Link to="/terms" className="hover:text-slate-600 dark:hover:text-slate-200">
+          Terms of Service
+        </Link>
+      </p>
     </AuthShell>
   )
 }

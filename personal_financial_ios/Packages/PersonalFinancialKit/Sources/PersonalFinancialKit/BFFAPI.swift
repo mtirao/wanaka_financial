@@ -112,6 +112,29 @@ public struct BFFAPI: Sendable {
         _ = try await client.call { try await $0.logoutAll().ok }
     }
 
+    /// GET /account/export → portable JSON archive of all user-owned records (GDPR Art. 20).
+    public func exportAccountData() async throws -> AccountExportFile {
+        let ok = try await client.call { try await $0.exportAccount().ok }
+        let payload = try ok.body.json
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(payload)
+        let filename = Self.parseExportFilename(from: ok.headers.contentDisposition)
+            ?? "wanaka-account-export-\(CalendarDay.today()).json"
+        return AccountExportFile(data: data, filename: filename)
+    }
+
+    private static func parseExportFilename(from disposition: String?) -> String? {
+        guard let disposition,
+              let range = disposition.range(of: #"filename="?([^";]+)"?"#, options: .regularExpression)
+        else { return nil }
+        let match = String(disposition[range])
+            .replacingOccurrences(of: "filename=", with: "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
+        return match.isEmpty ? nil : match
+    }
+
     /// Two-step password-confirmed account deletion (POST /account/delete-confirmation + DELETE /account).
     public func deleteAccount(password: String) async throws {
         let confirmation = try await client.call {

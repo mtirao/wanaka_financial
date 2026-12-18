@@ -1,7 +1,9 @@
--- | Direct HTTP client for Yahoo Finance's public v8 chart endpoint.
--- Replaces Python's @yfinance@ for fetching daily adjusted Close & Volume bars.
+-- | Direct HTTP client for Yahoo Finance's public v8 chart endpoint,
+-- instrumented with HTTP 429/5xx/latency telemetry and typed error classification.
 module YahooFinanceClient
-  ( fetchYahooBars,
+  ( yahooMarketDataProvider,
+    fetchYahooBars,
+    fetchYahooBarsDetailed,
     parseYahooChart,
     yahooChartUrl,
   )
@@ -16,6 +18,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
+import Data.Time (getCurrentTime)
 import Network.HTTP.Client
   ( HttpException,
     Manager,
@@ -24,6 +27,7 @@ import Network.HTTP.Client
     httpLbs,
     parseRequest,
     responseBody,
+    responseHeaders,
     responseStatus,
     responseTimeoutMicro,
   )
@@ -31,6 +35,20 @@ import Network.HTTP.Types (hAccept, hUserAgent, statusCode)
 import Network.HTTP.Types.URI (urlEncode)
 
 import EquityIndicators (OhlcvBar (..))
+import MarketDataProvider
+  ( MarketDataError (..),
+    MarketDataErrorKind (..),
+    MarketDataEvent (..),
+    MarketDataMetrics,
+    MarketDataProvider (..),
+    MarketDataProviderId (..),
+    errorReasonTag,
+    formatMarketDataLog,
+    measureLatencyMs,
+    newMarketDataMetrics,
+    parseRetryAfterHeader,
+    recordMarketDataEvent,
+  )
 
 yahooHosts :: [Text]
 yahooHosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]
@@ -53,26 +71,63 @@ yahooChartUrl host ticker period interval =
   where
     encodeSeg = BS8.unpack . urlEncode True . TE.encodeUtf8
 
--- | Fetch chronological Close/Volume bars for a ticker from Yahoo Finance.
--- Falls back from @query1@ to @query2@ on transient errors.
+-- | Construct an instrumented Yahoo Finance 'MarketDataProvider'.
+yahooMarketDataProvider :: Manager -> MarketDataMetrics -> (Text -> IO ()) -> MarketDataProvider
+yahooMarketDataProvider manager metrics logFn =
+  MarketDataProvider
+    { providerId = ProviderYahoo,
+      providerLabel = "yahoo",
+      fetchBars = fetchYahooBarsDetailed manager metrics logFn
+    }
+
+-- | Backward-compatible wrapper returning plain @Either Text [OhlcvBar]@.
 fetchYahooBars :: Manager -> Text -> Text -> Text -> IO (Either Text [OhlcvBar])
-fetchYahooBars manager ticker period interval = go yahooHosts
+fetchYahooBars manager ticker period interval = do
+  metrics <- newMarketDataMetrics
+  either (Left . (.errorMessage)) Right <$> fetchYahooBarsDetailed manager metrics (\_ -> pure ()) ticker period interval
+
+-- | Fetch chronological Close/Volume bars from Yahoo Finance with 429/5xx/latency telemetry.
+-- Falls back from @query1@ to @query2@ on transient errors (stops immediately on 404 Not Found).
+fetchYahooBarsDetailed ::
+  Manager ->
+  MarketDataMetrics ->
+  (Text -> IO ()) ->
+  Text ->
+  Text ->
+  Text ->
+  IO (Either MarketDataError [OhlcvBar])
+fetchYahooBarsDetailed manager metrics logFn ticker period interval = go yahooHosts
   where
-    go [] = pure (Left ("Failed to fetch market data for " <> ticker <> "."))
+    go [] =
+      pure . Left $
+        MarketDataError "yahoo" MarketDataNetworkError ("Failed to fetch market data for " <> ticker <> ".")
     go (host : rest) = do
-      res <- fetchFromHost manager host ticker period interval
+      res <- fetchFromHost manager metrics logFn host ticker period interval
       case res of
         Right bars -> pure (Right bars)
-        Left err -> case rest of
-          [] -> pure (Left err)
-          _ -> go rest
+        Left err ->
+          case err.errorKind of
+            MarketDataNotFound -> pure (Left err)
+            _ -> case rest of
+              [] -> pure (Left err)
+              _ -> go rest
 
-fetchFromHost :: Manager -> Text -> Text -> Text -> Text -> IO (Either Text [OhlcvBar])
-fetchFromHost manager host ticker period interval = do
+fetchFromHost ::
+  Manager ->
+  MarketDataMetrics ->
+  (Text -> IO ()) ->
+  Text ->
+  Text ->
+  Text ->
+  Text ->
+  IO (Either MarketDataError [OhlcvBar])
+fetchFromHost manager metrics logFn host ticker period interval = do
   let url = yahooChartUrl host ticker period interval
   eReq <- try (parseRequest url) :: IO (Either HttpException Request)
   case eReq of
-    Left _ -> pure (Left ("Invalid Yahoo Finance request URL for " <> ticker <> "."))
+    Left _ ->
+      pure . Left $
+        MarketDataError "yahoo" MarketDataParseError ("Invalid Yahoo Finance request URL for " <> ticker <> ".")
     Right baseReq -> do
       let req =
             baseReq
@@ -82,14 +137,55 @@ fetchFromHost manager host ticker period interval = do
                   ],
                 responseTimeout = responseTimeoutMicro (15 * 1000000)
               }
+      tStart <- getCurrentTime
       eRes <- try (httpLbs req manager) :: IO (Either HttpException (Response BL.ByteString))
+      tEnd <- getCurrentTime
+      let latencyMs = measureLatencyMs tStart tEnd
       case eRes of
-        Left _ -> pure (Left ("Network error fetching market data for " <> ticker <> "."))
-        Right resp ->
+        Left _ -> do
+          let ev = MarketDataEvent "yahoo" host ticker Nothing latencyMs "network_error"
+          stats <- recordMarketDataEvent tEnd metrics ev
+          logFn (formatMarketDataLog ev stats)
+          pure . Left $
+            MarketDataError "yahoo" MarketDataNetworkError ("Network error fetching market data for " <> ticker <> ".")
+        Right resp -> do
           let code = statusCode (responseStatus resp)
-           in if code == 200
-                then pure (parseYahooChart (responseBody resp))
-                else pure (Left ("Yahoo Finance returned HTTP " <> T.pack (show code) <> " for " <> ticker <> "."))
+              hdrs = responseHeaders resp
+          if code == 200
+            then case parseYahooChart (responseBody resp) of
+              Right bars -> do
+                let ev = MarketDataEvent "yahoo" host ticker (Just 200) latencyMs "ok"
+                stats <- recordMarketDataEvent tEnd metrics ev
+                logFn (formatMarketDataLog ev stats)
+                pure (Right bars)
+              Left parseMsg -> do
+                let kind = classifyYahooBodyError parseMsg
+                    ev = MarketDataEvent "yahoo" host ticker (Just 200) latencyMs (errorReasonTag kind)
+                stats <- recordMarketDataEvent tEnd metrics ev
+                logFn (formatMarketDataLog ev stats)
+                pure . Left $ MarketDataError "yahoo" kind parseMsg
+            else do
+              let kind
+                    | code == 429 = MarketDataRateLimited (parseRetryAfterHeader hdrs)
+                    | code == 404 = MarketDataNotFound
+                    | otherwise = MarketDataUpstreamError code
+                  ev = MarketDataEvent "yahoo" host ticker (Just code) latencyMs (errorReasonTag kind)
+              stats <- recordMarketDataEvent tEnd metrics ev
+              logFn (formatMarketDataLog ev stats)
+              pure . Left $
+                MarketDataError
+                  "yahoo"
+                  kind
+                  ("Yahoo Finance returned HTTP " <> T.pack (show code) <> " for " <> ticker <> ".")
+
+classifyYahooBodyError :: Text -> MarketDataErrorKind
+classifyYahooBodyError msg =
+  let low = T.toLower msg
+   in if "not found" `T.isInfixOf` low
+        || "no data found" `T.isInfixOf` low
+        || "no chart data" `T.isInfixOf` low
+        then MarketDataNotFound
+        else MarketDataParseError
 
 -- ------------------------------------------------------------ JSON parsing
 

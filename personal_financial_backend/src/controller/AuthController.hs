@@ -26,6 +26,7 @@ where
 
 import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
+import Data.Aeson (object, (.=))
 import Data.Maybe (fromMaybe, isJust, isNothing)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -38,7 +39,7 @@ import Servant
 import Web.Cookie (SetCookie)
 
 import AccountRepo
-import ApiError (throwApiError)
+import ApiError (throwApiError, throwRateLimited)
 import AuthDTO
 import DbRun (runDb)
 import EmailService
@@ -49,6 +50,15 @@ import EmailService
   )
 import Password (burnVerification, hashPassword, verifyPassword)
 import ProfileRepo (findProfile)
+import RateLimiter
+  ( RateLimitConfig (..),
+    RateLimitDecision (..),
+    RateLimitEnv (..),
+    RateLimitRule (..),
+    isLimitExceededAt,
+    recordHitAt,
+    resetKey,
+  )
 import Session
 import SessionRepo
 import Tables (AuthToken (..), Profile (..), Session (..), User (..))
@@ -114,18 +124,40 @@ authConfigHandler cfg =
         emailVerificationRequired = cfg.requireEmailVerification
       }
 
-loginHandler :: Pool -> SessionConfig -> AuthConfig -> LoginRequest -> Handler (CookieHeaders UserResponse)
-loginHandler pool cfg authCfg body = do
+loginHandler :: Pool -> SessionConfig -> AuthConfig -> RateLimitEnv -> LoginRequest -> Handler (CookieHeaders UserResponse)
+loginHandler pool cfg authCfg rlEnv body = do
   let name = T.strip (fromMaybe "" (nonBlank body.username <> nonBlank body.email))
+      rlCfg = rlEnv.rateLimitConfig
+      acctKey = "login-acct:" <> T.toLower name
+      acctWin = fromIntegral (max 1 rlCfg.authWindowSeconds)
+      acctRule = RateLimitRule rlCfg.loginAccountMax acctWin
+      acctLimitActive = rlCfg.rateLimitEnabled && rlCfg.loginAccountMax > 0
   user <-
     if T.null name || T.null body.password
       then invalidCredentials
-      else
+      else do
+        when acctLimitActive $ do
+          nowCheck <- liftIO rlEnv.nowFn
+          liftIO (isLimitExceededAt nowCheck rlEnv.accountLimiter acctKey acctRule) >>= \case
+            RateLimitAllowed _ -> pure ()
+            RateLimitExceeded retrySecs ->
+              throwRateLimited
+                "RATE_LIMITED"
+                "Too many failed sign-in attempts. Please try again later."
+                retrySecs
+                (Just (object ["retryAfterSeconds" .= retrySecs]))
+        let recordFail =
+              when acctLimitActive $ do
+                nowFail <- liftIO rlEnv.nowFn
+                liftIO (recordHitAt nowFail rlEnv.accountLimiter acctKey acctWin)
         runDb "USER" (findUserByUsername name pool) >>= \case
           (u : _)
-            | verifyPassword body.password u.passwordHash -> pure u
-            | otherwise -> invalidCredentials
-          [] -> burnVerification body.password `seq` invalidCredentials
+            | verifyPassword body.password u.passwordHash -> do
+                when acctLimitActive $ liftIO (resetKey rlEnv.accountLimiter acctKey)
+                pure u
+            | otherwise -> recordFail >> invalidCredentials
+          [] ->
+            burnVerification body.password `seq` (recordFail >> invalidCredentials)
   if user.status /= "enabled"
     then throwApiError err403 "ACCOUNT_DISABLED" "This account is disabled."
     else

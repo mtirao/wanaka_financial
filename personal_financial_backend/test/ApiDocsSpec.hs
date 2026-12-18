@@ -11,6 +11,7 @@ import Data.Time (UTCTime (..), fromGregorian)
 import qualified Data.UUID as UUID
 import Test.Hspec
 
+import AccountExportDTO
 import Api (Health (..))
 import ApiDocs (apiSpec, apiSpecJson)
 import ApiError (ApiError (..))
@@ -49,7 +50,7 @@ spec = describe "ApiDocs (OpenAPI 3 specification)" $ do
 
     it "assigns operationId, summary, and default ApiError response to every operation" $ do
       let allOps = concatMap pathOps (IOHM.elems (apiSpec ^. paths))
-      length allOps `shouldBe` 75
+      length allOps `shouldBe` 76
       mapM_
         ( \op -> do
             (op ^. operationId) `shouldSatisfy` isJust
@@ -77,6 +78,7 @@ spec = describe "ApiDocs (OpenAPI 3 specification)" $ do
               "/api/auth/resend-verification",
               "/api/auth/change-password",
               "/api/auth/logout-all",
+              "/api/account/export",
               "/api/account/delete-confirmation",
               "/api/account",
               "/api/profile",
@@ -137,6 +139,21 @@ spec = describe "ApiDocs (OpenAPI 3 specification)" $ do
       validateToJSON (RegisterResponse (UserDTO "u1" "alice@example.com" False) False True) `shouldBe` []
       validateToJSON (DeleteConfirmationResponse "tok-123" ts) `shouldBe` []
       validateToJSON (LogoutResponse True) `shouldBe` []
+      validateToJSON
+        AccountExportDTO
+          { schemaVersion = exportSchemaVersion,
+            exportedAt = ts,
+            account = ExportAccountDTO "u1" "alice@example.com" "enabled" True (Just ts) ts,
+            profile = Nothing,
+            preferences = defaultPreferences,
+            investorProfile = Nothing,
+            assets = [],
+            valuations = [],
+            expenses = [],
+            shopping = ExportShoppingDTO [] [] [],
+            nudges = ExportNudgesDTO Nothing []
+          }
+        `shouldBe` []
 
     it "validates ProfileDTO and Preferences" $ do
       validateToJSON (ProfileDTO "Ada" "Lovelace" "ada@example.com" "" "" "female" "" "London") `shouldBe` []

@@ -54,6 +54,7 @@ targets:
         # hardened runtime.
         ENABLE_APP_SANDBOX[sdk=macosx*]: YES
         ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]: YES
+        ENABLE_USER_SELECTED_FILES[sdk=macosx*]: readwrite
         ENABLE_HARDENED_RUNTIME[sdk=macosx*]: YES
         # Backend API root (wanaka_personal_financial); the Simulator and the Mac app reach
         # the Mac's backend as localhost.

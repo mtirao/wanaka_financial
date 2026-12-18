@@ -1,6 +1,7 @@
 package com.mtirao.personalfinancial.core.network
 
 import com.mtirao.personalfinancial.api.apis.DefaultApi
+import com.mtirao.personalfinancial.api.models.AccountExportDTO
 import com.mtirao.personalfinancial.api.models.AssessmentRequest
 import com.mtirao.personalfinancial.api.models.AssetDTO
 import com.mtirao.personalfinancial.api.models.ChangePasswordRequest
@@ -42,6 +43,7 @@ import com.mtirao.personalfinancial.api.models.UserDTO
 import com.mtirao.personalfinancial.api.models.ValuationDTO
 import com.mtirao.personalfinancial.api.models.ValuationRequest
 import com.mtirao.personalfinancial.api.models.VerifyEmailRequest
+import com.mtirao.personalfinancial.core.model.AccountExportPayload
 import com.mtirao.personalfinancial.core.model.AllocationTarget
 import com.mtirao.personalfinancial.core.model.AssessmentInput
 import com.mtirao.personalfinancial.core.model.Asset
@@ -104,6 +106,9 @@ import com.mtirao.personalfinancial.core.model.User
 import com.mtirao.personalfinancial.core.model.Valuation
 import com.mtirao.personalfinancial.core.model.toApiDecimal
 import com.mtirao.personalfinancial.core.outbox.ExpenseSyncApi
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
 import com.mtirao.personalfinancial.api.models.AllocationTarget as ApiAllocationTarget
 import com.mtirao.personalfinancial.api.models.EquitySignal as ApiEquitySignal
 import com.mtirao.personalfinancial.api.models.ExperienceLevel as ApiExperienceLevel
@@ -225,6 +230,23 @@ class BffApi(val client: WanakaApiClient) : ExpenseSyncApi {
 
     suspend fun logoutAll() {
         client.call { it.logoutAll() }
+    }
+
+    suspend fun exportAccountData(): AccountExportPayload {
+        val response = client.callResponse { it.exportAccount() }
+        val body = response.body() ?: throw ApiError.DECODING
+        val prettyJson = Json(client.json) { prettyPrint = true }
+        val encoded = prettyJson.encodeToString(AccountExportDTO.serializer(), body)
+        val disposition = response.headers()["Content-Disposition"]
+        val filename = parseExportFilename(disposition)
+            ?: "wanaka-account-export-${LocalDate.now()}.json"
+        return AccountExportPayload(json = encoded, filename = filename)
+    }
+
+    private fun parseExportFilename(disposition: String?): String? {
+        if (disposition.isNullOrBlank()) return null
+        val match = Regex("""filename="?([^";]+)"?""", RegexOption.IGNORE_CASE).find(disposition)
+        return match?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     suspend fun deleteAccount(password: String) {

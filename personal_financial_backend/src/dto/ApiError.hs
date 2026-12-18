@@ -8,10 +8,13 @@ module ApiError
     , apiError
     , apiErrorWithDetails
     , throwApiError
+    , throwRateLimited
+    , throwServiceUnavailable
     , internalError
     , errorFormatters
     , jsonErrorMiddleware
     , jsonErrorResponse
+    , jsonErrorResponseWithDetails
     ) where
 
 import Control.Lens ((&), (.~), (?~))
@@ -65,6 +68,20 @@ apiErrorWithDetails base code msg details = base
 throwApiError :: ServerError -> Text -> Text -> Handler a
 throwApiError base code msg = throwError (apiError base code msg)
 
+-- | Throw 429 Too Many Requests with @Retry-After@ header and standard JSON envelope.
+throwRateLimited :: Text -> Text -> Int -> Maybe Value -> Handler a
+throwRateLimited code msg retryAfterSecs details =
+    let base = apiErrorWithDetails err429 code msg details
+        retryHdr = ("Retry-After", BS.pack (show (max 1 retryAfterSecs)))
+    in throwError base { errHeaders = retryHdr : errHeaders base }
+
+-- | Throw 503 Service Unavailable with optional @Retry-After@ header and standard JSON envelope.
+throwServiceUnavailable :: Text -> Text -> Maybe Int -> Maybe Value -> Handler a
+throwServiceUnavailable code msg mRetryAfterSecs details =
+    let base = apiErrorWithDetails err503 code msg details
+        extra = maybe [] (\s -> [("Retry-After", BS.pack (show (max 1 s)))]) mRetryAfterSecs
+    in throwError base { errHeaders = extra ++ errHeaders base }
+
 -- | Generic 500. Deliberately does not leak the underlying (DB) error.
 internalError :: Handler a
 internalError = throwApiError err500 "INTERNAL_ERROR" "An unexpected error occurred."
@@ -89,7 +106,12 @@ reason e = Just (object ["reason" .= e])
 -- | Raw WAI response with the JSON envelope (for use in middleware).
 jsonErrorResponse :: Status -> Text -> Text -> Response
 jsonErrorResponse st code msg =
-    responseLBS st [jsonHeader] (encode (ApiError code msg Nothing))
+    jsonErrorResponseWithDetails st [] code msg Nothing
+
+-- | Raw WAI response with extra headers and optional @errorDetails@ payload.
+jsonErrorResponseWithDetails :: Status -> [H.Header] -> Text -> Text -> Maybe Value -> Response
+jsonErrorResponseWithDetails st extraHeaders code msg details =
+    responseLBS st (jsonHeader : extraHeaders) (encode (ApiError code msg details))
 
 -- | Safety net: any error response (>= 400) that is not already JSON
 -- (e.g. Servant's 405, a bare @throwError err500@) is rewritten to the envelope.
@@ -115,6 +137,7 @@ defaultCode st = case statusCode st of
     409 -> "CONFLICT"
     415 -> "UNSUPPORTED_MEDIA_TYPE"
     422 -> "UNPROCESSABLE_ENTITY"
+    429 -> "RATE_LIMITED"
     500 -> "INTERNAL_ERROR"
     503 -> "SERVICE_UNAVAILABLE"
     n   -> pack ("HTTP_" ++ show n)

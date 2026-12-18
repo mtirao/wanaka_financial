@@ -18,6 +18,7 @@ struct RegisterSheet: View {
     @State private var error: String?
     @State private var isSubmitting = false
     @State private var pendingVerificationEmail: String?
+    @State private var activeLegalDocument: LegalDocumentKind?
 
     enum Field: Hashable { case inviteCode, email, password, confirmPassword }
 
@@ -107,6 +108,17 @@ struct RegisterSheet: View {
                             Toggle("Keep me signed in", isOn: $rememberMe)
                                 .font(.subheadline)
                                 .tint(.brand)
+
+                            HStack(spacing: 6) {
+                                Text("By continuing, you agree to our")
+                                Button("Terms") { activeLegalDocument = .termsOfService }
+                                    .foregroundStyle(Color.brand)
+                                Text("and")
+                                Button("Privacy Policy") { activeLegalDocument = .privacyPolicy }
+                                    .foregroundStyle(Color.brand)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -144,6 +156,9 @@ struct RegisterSheet: View {
                 .background(.bar)
             }
             .interactiveDismissDisabled(isSubmitting)
+            .sheet(item: $activeLegalDocument) { kind in
+                LegalDocumentSheet(kind: kind)
+            }
         }
         #if os(macOS)
         .frame(minWidth: 460, idealWidth: 500, minHeight: 500, idealHeight: 560)

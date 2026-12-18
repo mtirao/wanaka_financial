@@ -892,6 +892,27 @@ if [ "$SELF_CONTAINED" = "1" ]; then
   req_auth "$COOKIE_JAR" PUT "/api/nudges/goal" \
     '{"goalName":"Trip to Japan","targetAmount":3000.00,"currentAmount":495.00,"currency":"USD","targetCategories":["dining","shopping","entertainment"],"notificationsEnabled":true}'
   assert_status 200 "PUT /api/nudges/goal stays ungated when investor profile is expired"
+
+  section "11b. GDPR Self-Service Account Export (GET /api/account/export)"
+
+  req GET "/api/account/export"
+  assert_error_code 401 "UNAUTHORIZED" "GET /api/account/export without cookie -> 401"
+
+  req_auth "$COOKIE_JAR" GET "/api/account/export"
+  assert_status 200 "GET /api/account/export stays ungated when investor profile is expired"
+  if grep -qi '^content-disposition: attachment; filename="wanaka-account-export-' "$HDR_FILE" &&
+     grep -qi '^cache-control: no-store' "$HDR_FILE"; then
+    pass "GET /api/account/export sets Content-Disposition attachment and Cache-Control: no-store"
+  else
+    fail "GET /api/account/export missing attachment or no-store headers"
+  fi
+  assert_jq '.schemaVersion == 1 and (.exportedAt | type == "string") and .account.username == "'"$TEST_USER"'" and (.account | has("passwordHash") | not) and .profile != null and .preferences.baseCurrency == "USD" and .investorProfile != null and (.assets | length) >= 4 and (.valuations | length) >= 4 and (.expenses | length) >= 2 and (.nudges.goal != null) and (.nudges.logs | length) >= 1' \
+    "alice export includes all user-owned domains and excludes passwordHash"
+
+  req_auth "$COOKIE_JAR_BOB" GET "/api/account/export"
+  assert_status 200 "bob GET /api/account/export succeeds without investor profile"
+  assert_jq '.account.username == "'"$BOB_USER"'" and .profile == null and .investorProfile == null and (.assets | length) == 0 and (.valuations | length) == 0 and (.expenses | length) == 0 and (.shopping.stores | length) == 0 and (.shopping.products | length) == 0 and (.shopping.lists | length) == 0 and .nudges.goal == null and (.nudges.logs | length) == 0' \
+    "bob export is strictly isolated from alice data"
 fi
 
 # ------------------------------------------------------------------ 12. Deletes (allowed even when expired)
@@ -1271,6 +1292,141 @@ SQL
       fail "rollback incomplete: probe_exists=$PROBE_EXISTS tracked_0007=$TRACKED_0007"
     fi
   fi
+
+  # ------------------------------------------------------------------ 16. Security Headers, CSRF & Sliding Sessions
+
+  section "16. Security Headers, CSRF Origin/Referer Protection & Sliding Sessions"
+
+  req GET "/api/health"
+  assert_status 200 "GET /api/health returns security headers"
+  if grep -qi '^X-Content-Type-Options: nosniff' "$HDR_FILE" \
+     && grep -qi '^X-Frame-Options: DENY' "$HDR_FILE" \
+     && grep -qi '^Referrer-Policy: strict-origin-when-cross-origin' "$HDR_FILE" \
+     && grep -qi '^Content-Security-Policy:' "$HDR_FILE"; then
+    pass "response includes XCTO, XFO, Referrer-Policy, and Content-Security-Policy headers"
+  else
+    fail "missing expected security headers in: $(cat "$HDR_FILE")"
+  fi
+  if grep -qi '^Strict-Transport-Security:' "$HDR_FILE"; then
+    fail "Strict-Transport-Security should not be sent when secure_cookie=false"
+  else
+    pass "Strict-Transport-Security omitted on plain HTTP (secure_cookie=false)"
+  fi
+
+  req POST "/api/auth/logout" -H "Origin: https://evil.example"
+  assert_error_code 403 "CSRF_ORIGIN_MISMATCH" "cross-origin POST rejected with 403 CSRF_ORIGIN_MISMATCH"
+
+  req POST "/api/auth/logout" -H "Origin: null"
+  assert_error_code 403 "CSRF_ORIGIN_MISMATCH" "Origin: null POST rejected with 403 CSRF_ORIGIN_MISMATCH"
+
+  req POST "/api/auth/logout" -H "Referer: https://evil.example/phish"
+  assert_error_code 403 "CSRF_ORIGIN_MISMATCH" "cross-origin Referer POST rejected with 403 CSRF_ORIGIN_MISMATCH"
+
+  req POST "/api/auth/logout" -H "Sec-Fetch-Site: cross-site"
+  assert_error_code 403 "CSRF_ORIGIN_MISMATCH" "Sec-Fetch-Site: cross-site POST rejected with 403 CSRF_ORIGIN_MISMATCH"
+
+  req POST "/api/auth/logout" -H "Origin: http://127.0.0.1:${PORT}"
+  assert_status 200 "same-origin POST allowed"
+
+  # Sliding session expiry: sign in bob (60m TTL), move expires_at to +10m (< half TTL),
+  # call GET /api/auth/me, and confirm expires_at slid forward past +50m.
+  SLIDE_JAR="$TMP_DIR/slide.cookies"
+  req POST "/api/auth/login" -c "$SLIDE_JAR" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$BOB_USER\",\"password\":\"$BOB_PASS\",\"rememberMe\":false}"
+  assert_status 200 "sign in bob to test sliding session expiry"
+
+  psql -X -q -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$TEST_DB" \
+    -c "UPDATE sessions SET expires_at = now() + interval '10 minutes' WHERE user_id = (SELECT id FROM users WHERE username = '$BOB_USER');"
+
+  req_auth "$SLIDE_JAR" GET "/api/auth/me"
+  assert_status 200 "GET /api/auth/me succeeds and triggers sliding expiry extension"
+
+  SLID_OK="$(psql -X -t -A -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$TEST_DB" \
+    -c "SELECT count(*) FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = '$BOB_USER') AND expires_at > now() + interval '50 minutes';")"
+  if [ "$SLID_OK" -ge 1 ]; then
+    pass "sliding expiry extended session expires_at past 50 minutes"
+  else
+    fail "expected sliding expiry to extend session expires_at (count=$SLID_OK)"
+  fi
+
+  # ------------------------------------------------------------------ 17. Auth Rate Limiting & Brute-Force Protection
+
+  section "17. Auth Rate Limiting & Brute-Force Protection (429 RATE_LIMITED + Retry-After)"
+
+  RL_PORT=$((PORT + 2))
+  RL_BASE="http://127.0.0.1:${RL_PORT}"
+  RL_DIR="$TMP_DIR/rate_limit"
+  mkdir -p "$RL_DIR"
+
+  cat >"$RL_DIR/application.conf" <<EOF
+database {
+  name = "$TEST_DB"
+  user = "$PGUSER"
+  password = "$PGPASSWORD"
+  host = "$PGHOST"
+  port = $PGPORT
+}
+server {
+  port = $RL_PORT
+}
+fx {
+  provider = "static"
+}
+rate_limit {
+  enabled = true
+  auth_window_seconds = 60
+  login_ip_max = 5
+  login_account_max = 2
+}
+EOF
+
+  (cd "$RL_DIR" && PORT="$RL_PORT" exec "$BACKEND_BIN" >"$RL_DIR/server.log" 2>&1) &
+  RL_PID=$!
+  waited=0
+  until curl --noproxy '*' -sf "${RL_BASE}/api/health" >/dev/null 2>&1; do
+    waited=$((waited + 1))
+    [ "$waited" -ge 30 ] && break
+    sleep 0.3
+  done
+
+  ORIG_BASE_URL="$BASE_URL"
+  BASE_URL="$RL_BASE"
+
+  # 2 bad passwords for alice lock out alice's account on attempt 3 (before bcrypt)
+  req POST "/api/auth/login" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$TEST_USER\",\"password\":\"wrong1\"}"
+  assert_error_code 401 "INVALID_CREDENTIALS" "failed login #1 for alice returns 401"
+
+  req POST "/api/auth/login" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$TEST_USER\",\"password\":\"wrong2\"}"
+  assert_error_code 401 "INVALID_CREDENTIALS" "failed login #2 for alice returns 401"
+
+  req POST "/api/auth/login" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$TEST_USER\",\"password\":\"$TEST_PASS\"}"
+  assert_error_code 429 "RATE_LIMITED" "attempt #3 for locked-out alice returns 429 RATE_LIMITED"
+  if grep -qi '^Retry-After:' "$HDR_FILE"; then
+    pass "429 RATE_LIMITED includes Retry-After header"
+  else
+    fail "missing Retry-After header on 429 response"
+  fi
+
+  # Bob can still sign in from the same IP (within login_ip_max=5)
+  req POST "/api/auth/login" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$BOB_USER\",\"password\":\"$BOB_PASS\"}"
+  assert_status 200 "bob can still sign in while alice's account is locked out"
+
+  # Attempts 5 (allowed) and 6 (exceeds login_ip_max=5) trigger IP-level 429
+  req POST "/api/auth/login" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$BOB_USER\",\"password\":\"$BOB_PASS\"}"
+  assert_status 200 "attempt #5 from IP still allowed"
+
+  req POST "/api/auth/login" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$BOB_USER\",\"password\":\"$BOB_PASS\"}"
+  assert_error_code 429 "RATE_LIMITED" "attempt #6 from IP rejected with 429 RATE_LIMITED"
+
+  kill "$RL_PID" 2>/dev/null || true
+  wait "$RL_PID" 2>/dev/null || true
+  BASE_URL="$ORIG_BASE_URL"
 fi
 
 # ------------------------------------------------------------------ Summary

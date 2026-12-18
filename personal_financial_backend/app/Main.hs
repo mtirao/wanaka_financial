@@ -1,5 +1,6 @@
 module Main where
 
+import Control.Concurrent.Async (withAsync)
 import Control.Exception (bracket_)
 import Crypto.Random (getRandomBytes)
 import qualified Data.ByteString as BS
@@ -39,6 +40,7 @@ import EquityService (EquityConfig (..), defaultEquityConfig, newEquityEnv)
 import FxClient (parseFxProvider)
 import FxService (FxConfig (..), backfillDateRange, defaultFxConfig, newFxEnv, syncTodaySnapshot)
 import Fx (FxSnapshot (..))
+import MarketDataProvider (parseProviderOrder)
 import Migration
   ( AppliedMigration (..),
     MigrationFile (..),
@@ -48,8 +50,10 @@ import Migration
     runMigrationsUp,
   )
 import Password (hashPassword)
-import Server (appWithStatic)
-import Session (SessionConfig (..))
+import RateLimiter (RateLimitConfig (..), defaultRateLimitConfig, newRateLimitEnv)
+import SecurityMiddleware (SecurityConfig, defaultSecurityConfig, parseOriginList)
+import Server (appWithSecurity)
+import Session (SessionConfig (..), sessionCleanupLoop)
 import Tables (InviteCode (..), User (..))
 import UserRepo (insertUser, setPasswordHash)
 
@@ -149,15 +153,27 @@ makeSessionConfig conf = do
   confMinutes <- C.lookupDefault (60 :: Int) conf "session.ttl_minutes"
   confDays <- C.lookupDefault (30 :: Int) conf "session.remember_days"
   confSecure <- C.lookupDefault False conf "session.secure_cookie"
+  confSliding <- C.lookupDefault True conf "session.sliding_expiry"
+  confCleanupSecs <- C.lookupDefault (3600 :: Int) conf "session.cleanup_interval_seconds"
   minutes <- fromMaybe confMinutes . (>>= readMaybe) <$> lookupNonEmptyEnv "SESSION_TTL_MINUTES"
   days <- fromMaybe confDays . (>>= readMaybe) <$> lookupNonEmptyEnv "SESSION_REMEMBER_DAYS"
   secure <- fromMaybe confSecure . (>>= parseBool) <$> lookupNonEmptyEnv "SESSION_SECURE_COOKIE"
+  sliding <- fromMaybe confSliding . (>>= parseBool) <$> lookupNonEmptyEnv "SESSION_SLIDING_EXPIRY"
+  cleanupSecs <- fromMaybe confCleanupSecs . (>>= readMaybe) <$> lookupNonEmptyEnv "SESSION_CLEANUP_INTERVAL_SECONDS"
   pure
     SessionConfig
       { ttl = fromIntegral (minutes * 60)
       , rememberTtl = fromIntegral (days * 24 * 60 * 60)
       , secureCookie = secure
+      , slidingExpiry = sliding
+      , cleanupIntervalSeconds = max 0 cleanupSecs
       }
+
+makeSecurityConfig :: C.Config -> Bool -> Text -> IO SecurityConfig
+makeSecurityConfig conf enableHsts appBaseUrl = do
+  confAllowed <- C.lookupDefault ("" :: Text) conf "security.allowed_origins"
+  rawAllowed <- maybe confAllowed pack <$> lookupNonEmptyEnv "SECURITY_ALLOWED_ORIGINS"
+  pure (defaultSecurityConfig enableHsts (appBaseUrl : parseOriginList rawAllowed))
 
 makeEquityConfig :: C.Config -> IO EquityConfig
 makeEquityConfig conf = do
@@ -165,30 +181,80 @@ makeEquityConfig conf = do
   confPeriod <- C.lookupDefault d.fetchPeriod conf "equity.period"
   confInterval <- C.lookupDefault d.fetchInterval conf "equity.interval"
   confTtl <- C.lookupDefault d.cacheTtlSeconds conf "equity.cache_ttl_seconds"
+  confStaleTtl <- C.lookupDefault d.staleCacheTtlSeconds conf "equity.stale_cache_ttl_seconds"
   confMaxEntries <- C.lookupDefault d.maxCacheEntries conf "equity.max_cache_entries"
   confConc <- C.lookupDefault d.maxConcurrency conf "equity.max_concurrency"
   confAiEnabled <- C.lookupDefault d.aiEnabled conf "equity.ai_enabled"
   confAiModel <- C.lookupDefault d.aiModel conf "equity.ai_model"
   confAiKeyEnv <- C.lookupDefault d.aiApiKeyEnv conf "equity.ai_api_key_env"
+  confQuotaHourly <- C.lookupDefault d.aiQuotaHourly conf "equity.ai_quota_hourly"
+  confQuotaDaily <- C.lookupDefault d.aiQuotaDaily conf "equity.ai_quota_daily"
+  confMdProvider <- C.lookupDefault ("auto" :: Text) conf "equity.market_data_provider"
+  confTdKeyEnv <- C.lookupDefault d.twelveDataApiKeyEnv conf "equity.twelvedata_api_key_env"
+  confEodhdKeyEnv <- C.lookupDefault d.eodhdApiKeyEnv conf "equity.eodhd_api_key_env"
+  confCooldown <- C.lookupDefault d.provider429CooldownSeconds conf "equity.provider_429_cooldown_seconds"
 
   period <- maybe confPeriod pack <$> lookupNonEmptyEnv "EQUITY_FETCH_PERIOD"
   interval <- maybe confInterval pack <$> lookupNonEmptyEnv "EQUITY_FETCH_INTERVAL"
   ttlSecs <- fromMaybe confTtl . (>>= readMaybe) <$> lookupNonEmptyEnv "EQUITY_CACHE_TTL_SECONDS"
+  staleTtlSecs <- fromMaybe confStaleTtl . (>>= readMaybe) <$> lookupNonEmptyEnv "EQUITY_STALE_CACHE_TTL_SECONDS"
   maxEntries <- fromMaybe confMaxEntries . (>>= readMaybe) <$> lookupNonEmptyEnv "EQUITY_MAX_CACHE_ENTRIES"
   conc <- fromMaybe confConc . (>>= readMaybe) <$> lookupNonEmptyEnv "EQUITY_MAX_CONCURRENCY"
   aiEnabledVal <- fromMaybe confAiEnabled . (>>= parseBool) <$> lookupNonEmptyEnv "EQUITY_AI_ENABLED"
   aiModelVal <- maybe confAiModel pack <$> lookupNonEmptyEnv "EQUITY_AI_MODEL"
   aiKeyEnvVal <- maybe confAiKeyEnv pack <$> lookupNonEmptyEnv "EQUITY_AI_API_KEY_ENV"
+  quotaHourly <- fromMaybe confQuotaHourly . (>>= readMaybe) <$> lookupNonEmptyEnv "EQUITY_AI_QUOTA_HOURLY"
+  quotaDaily <- fromMaybe confQuotaDaily . (>>= readMaybe) <$> lookupNonEmptyEnv "EQUITY_AI_QUOTA_DAILY"
+  mdProviderStr <- maybe confMdProvider pack <$> lookupNonEmptyEnv "EQUITY_MARKET_DATA_PROVIDER"
+  tdKeyEnvVal <- maybe confTdKeyEnv pack <$> lookupNonEmptyEnv "EQUITY_TWELVEDATA_API_KEY_ENV"
+  eodhdKeyEnvVal <- maybe confEodhdKeyEnv pack <$> lookupNonEmptyEnv "EQUITY_EODHD_API_KEY_ENV"
+  cooldownSecs <- fromMaybe confCooldown . (>>= readMaybe) <$> lookupNonEmptyEnv "EQUITY_PROVIDER_429_COOLDOWN_SECONDS"
   pure
     d
       { fetchPeriod = period
       , fetchInterval = interval
       , cacheTtlSeconds = max 0 ttlSecs
+      , staleCacheTtlSeconds = max 0 staleTtlSecs
       , maxCacheEntries = max 1 maxEntries
       , maxConcurrency = max 1 conc
       , aiEnabled = aiEnabledVal
       , aiModel = aiModelVal
       , aiApiKeyEnv = aiKeyEnvVal
+      , aiQuotaHourly = max 0 quotaHourly
+      , aiQuotaDaily = max 0 quotaDaily
+      , marketDataProviders = parseProviderOrder mdProviderStr
+      , twelveDataApiKeyEnv = tdKeyEnvVal
+      , eodhdApiKeyEnv = eodhdKeyEnvVal
+      , provider429CooldownSeconds = max 0 cooldownSecs
+      }
+
+makeRateLimitConfig :: C.Config -> IO RateLimitConfig
+makeRateLimitConfig conf = do
+  let d = defaultRateLimitConfig
+  confEnabled <- C.lookupDefault d.rateLimitEnabled conf "rate_limit.enabled"
+  confWin <- C.lookupDefault d.authWindowSeconds conf "rate_limit.auth_window_seconds"
+  confLoginIp <- C.lookupDefault d.loginIpMax conf "rate_limit.login_ip_max"
+  confLoginAcct <- C.lookupDefault d.loginAccountMax conf "rate_limit.login_account_max"
+  confRegIp <- C.lookupDefault d.registerIpMax conf "rate_limit.register_ip_max"
+  confPwResetIp <- C.lookupDefault d.passwordResetIpMax conf "rate_limit.password_reset_ip_max"
+  confVerifyIp <- C.lookupDefault d.verifyEmailIpMax conf "rate_limit.verify_email_ip_max"
+
+  enabledVal <- fromMaybe confEnabled . (>>= parseBool) <$> lookupNonEmptyEnv "RATE_LIMIT_ENABLED"
+  winVal <- fromMaybe confWin . (>>= readMaybe) <$> lookupNonEmptyEnv "RATE_LIMIT_AUTH_WINDOW_SECONDS"
+  loginIpVal <- fromMaybe confLoginIp . (>>= readMaybe) <$> lookupNonEmptyEnv "RATE_LIMIT_LOGIN_IP_MAX"
+  loginAcctVal <- fromMaybe confLoginAcct . (>>= readMaybe) <$> lookupNonEmptyEnv "RATE_LIMIT_LOGIN_ACCOUNT_MAX"
+  regIpVal <- fromMaybe confRegIp . (>>= readMaybe) <$> lookupNonEmptyEnv "RATE_LIMIT_REGISTER_IP_MAX"
+  pwResetIpVal <- fromMaybe confPwResetIp . (>>= readMaybe) <$> lookupNonEmptyEnv "RATE_LIMIT_PASSWORD_RESET_IP_MAX"
+  verifyIpVal <- fromMaybe confVerifyIp . (>>= readMaybe) <$> lookupNonEmptyEnv "RATE_LIMIT_VERIFY_EMAIL_IP_MAX"
+  pure
+    RateLimitConfig
+      { rateLimitEnabled = enabledVal
+      , authWindowSeconds = max 1 winVal
+      , loginIpMax = max 0 loginIpVal
+      , loginAccountMax = max 0 loginAcctVal
+      , registerIpMax = max 0 regIpVal
+      , passwordResetIpMax = max 0 pwResetIpVal
+      , verifyEmailIpMax = max 0 verifyIpVal
       }
 
 makeFxConfig :: C.Config -> IO FxConfig
@@ -338,9 +404,12 @@ runServer = do
   sessionConf <- makeSessionConfig loadedConf
   authConf <- makeAuthConfig loadedConf
   emailConf <- makeEmailConfig loadedConf
+  secConf <- makeSecurityConfig loadedConf sessionConf.secureCookie emailConf.appBaseUrl
+  rlConf <- makeRateLimitConfig loadedConf
   equityConf <- makeEquityConfig loadedConf
   fxConf <- makeFxConfig loadedConf
   tlsManager <- newTlsManager
+  rlEnv <- newRateLimitEnv rlConf
   emailEnv <- newEmailEnv tlsManager emailConf
   equityEnv <- newEquityEnv tlsManager equityConf
   fxEnv <- newFxEnv pool tlsManager fxConf
@@ -356,7 +425,8 @@ runServer = do
     "Starting wanaka-personal-financial-backend on port "
       ++ show port
       ++ maybe "" (\d -> " (serving SPA from " ++ d ++ ")") staticDir
-  run port (appWithStatic staticDir sessionConf authConf emailEnv equityEnv fxEnv pool)
+  withAsync (sessionCleanupLoop pool sessionConf.cleanupIntervalSeconds) $ \_ ->
+    run port (appWithSecurity staticDir secConf sessionConf authConf rlEnv emailEnv equityEnv fxEnv pool)
 
 -- ------------------------------------------------------------- user admin
 

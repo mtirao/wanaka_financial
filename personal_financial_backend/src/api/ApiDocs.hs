@@ -40,6 +40,7 @@ apiSpec =
     & describe "/api/auth/logout" post "logout" "End the current session and clear the cookie"
     & describe "/api/auth/logout-all" post "logoutAll" "Sign out everywhere by revoking every active session for the signed-in user"
     & describe "/api/auth/me" get "me" "The signed-in user"
+    & describe "/api/account/export" get "exportAccount" "Export all data owned by the signed-in user as a portable JSON archive"
     & describe "/api/account/delete-confirmation" post "requestDeleteConfirmation" "Verify password and issue a short-lived single-use token to confirm account deletion"
     & describe "/api/account" delete "deleteAccount" "Permanently delete the signed-in user's account and all associated data (requires X-Delete-Confirmation header)"
     & describe "/api/profile" get "getProfile" "The signed-in user's profile (404 until created)"

@@ -1,6 +1,14 @@
--- | Application wiring: request logging, JSON error envelope, session auth,
--- and optional static SPA serving.
-module Server (app, appWithoutLogging, appWithStatic, appWithStaticWithoutLogging) where
+-- | Application wiring: request logging, security headers, CSRF origin checks,
+-- optional static SPA serving, JSON error envelope, and session auth.
+module Server
+  ( app,
+    appWithoutLogging,
+    appWithStatic,
+    appWithStaticWithoutLogging,
+    appWithSecurity,
+    appWithSecurityWithoutLogging,
+  )
+where
 
 import Data.Text (Text)
 import Data.UUID (UUID)
@@ -8,6 +16,7 @@ import Hasql.Pool (Pool)
 import Network.Wai.Middleware.RequestLogger (logStdout)
 import Servant
 
+import AccountExportController (exportAccountHandler)
 import Api
 import ApiDocs (DocsAPI, apiSpec)
 import ApiError (errorFormatters, jsonErrorMiddleware)
@@ -23,7 +32,9 @@ import NetWorthController
 import NudgeController
 import PreferenceController
 import ProfileController
-import Session (CurrentUser (..), SessionConfig, authHandler)
+import RateLimiter (RateLimitEnv, authRateLimitMiddleware)
+import SecurityMiddleware (SecurityConfig, csrfOriginMiddleware, defaultSecurityConfig, securityHeadersMiddleware)
+import Session (CurrentUser (..), SessionConfig (..), authHandler)
 import ShoppingController
 import StaticSpa (spaMiddleware)
 
@@ -32,29 +43,60 @@ type FullAPI = DocsAPI :<|> API
 fullApi :: Proxy FullAPI
 fullApi = Proxy
 
-app :: SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
+app :: SessionConfig -> AuthConfig -> RateLimitEnv -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
 app = appWithStatic Nothing
 
-appWithoutLogging :: SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
+appWithoutLogging :: SessionConfig -> AuthConfig -> RateLimitEnv -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
 appWithoutLogging = appWithStaticWithoutLogging Nothing
 
-appWithStatic :: Maybe FilePath -> SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
-appWithStatic mStaticDir cfg authCfg emailEnv equityEnv fxEnv pool =
-  logStdout (appWithStaticWithoutLogging mStaticDir cfg authCfg emailEnv equityEnv fxEnv pool)
+appWithStatic :: Maybe FilePath -> SessionConfig -> AuthConfig -> RateLimitEnv -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
+appWithStatic mStaticDir cfg =
+  appWithSecurity mStaticDir (defaultSecurityConfig cfg.secureCookie []) cfg
 
-appWithStaticWithoutLogging :: Maybe FilePath -> SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
-appWithStaticWithoutLogging mStaticDir cfg authCfg emailEnv equityEnv fxEnv pool =
-  spaMiddleware mStaticDir $
-    jsonErrorMiddleware $
-      serveWithContext
-        fullApi
-        (authHandler pool :. errorFormatters :. EmptyContext)
-        (pure apiSpec :<|> server cfg authCfg emailEnv equityEnv fxEnv pool)
+appWithStaticWithoutLogging :: Maybe FilePath -> SessionConfig -> AuthConfig -> RateLimitEnv -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
+appWithStaticWithoutLogging mStaticDir cfg =
+  appWithSecurityWithoutLogging mStaticDir (defaultSecurityConfig cfg.secureCookie []) cfg
+
+appWithSecurity ::
+  Maybe FilePath ->
+  SecurityConfig ->
+  SessionConfig ->
+  AuthConfig ->
+  RateLimitEnv ->
+  EmailEnv ->
+  EquityEnv ->
+  FxEnv ->
+  Pool ->
+  Application
+appWithSecurity mStaticDir secCfg cfg authCfg rlEnv emailEnv equityEnv fxEnv pool =
+  logStdout (appWithSecurityWithoutLogging mStaticDir secCfg cfg authCfg rlEnv emailEnv equityEnv fxEnv pool)
+
+appWithSecurityWithoutLogging ::
+  Maybe FilePath ->
+  SecurityConfig ->
+  SessionConfig ->
+  AuthConfig ->
+  RateLimitEnv ->
+  EmailEnv ->
+  EquityEnv ->
+  FxEnv ->
+  Pool ->
+  Application
+appWithSecurityWithoutLogging mStaticDir secCfg cfg authCfg rlEnv emailEnv equityEnv fxEnv pool =
+  securityHeadersMiddleware secCfg $
+    csrfOriginMiddleware secCfg $
+      authRateLimitMiddleware rlEnv $
+        spaMiddleware mStaticDir $
+          jsonErrorMiddleware $
+            serveWithContext
+              fullApi
+              (authHandler cfg pool :. errorFormatters :. EmptyContext)
+              (pure apiSpec :<|> server cfg authCfg rlEnv emailEnv equityEnv fxEnv pool)
 
 -- | Same order as the @:<|>@ chains in Api. Session-protected handlers get the
 -- 'CurrentUser'; data handlers take its id as the owner.
-server :: SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Server API
-server cfg authCfg emailEnv equityEnv fxEnv pool =
+server :: SessionConfig -> AuthConfig -> RateLimitEnv -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Server API
+server cfg authCfg rlEnv emailEnv equityEnv fxEnv pool =
   pure (Health "ok")
     :<|> authServer
     :<|> accountServer
@@ -81,7 +123,7 @@ server cfg authCfg emailEnv equityEnv fxEnv pool =
     authServer :: Server AuthAPI
     authServer =
       authConfigHandler authCfg
-        :<|> loginHandler pool cfg authCfg
+        :<|> loginHandler pool cfg authCfg rlEnv
         :<|> registerHandler pool cfg authCfg emailEnv
         :<|> verifyEmailHandler pool
         :<|> resendVerificationHandler pool authCfg emailEnv
@@ -94,7 +136,8 @@ server cfg authCfg emailEnv equityEnv fxEnv pool =
 
     accountServer :: CurrentUser -> Server AccountAPI
     accountServer cu =
-      requestDeleteConfirmationHandler pool authCfg cu
+      exportAccountHandler pool cu
+        :<|> requestDeleteConfirmationHandler pool authCfg cu
         :<|> deleteAccountHandler pool cfg cu
 
     profileServer :: CurrentUser -> Server ProfileAPI
@@ -218,4 +261,4 @@ server cfg authCfg emailEnv equityEnv fxEnv pool =
     equitiesServer :: CurrentUser -> Server EquitiesAPI
     equitiesServer cu =
       analyzeDefaultEquitiesHandler equityEnv pool cu.userId
-        :<|> analyzeEquityHandler equityEnv
+        :<|> analyzeEquityHandler equityEnv cu.userId

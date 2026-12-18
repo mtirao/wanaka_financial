@@ -19,6 +19,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /account/delete-confirmation`.
     /// - Remark: Generated from `#/paths//account/delete-confirmation/post(requestDeleteConfirmation)`.
     func requestDeleteConfirmation(_ input: Operations.RequestDeleteConfirmation.Input) async throws -> Operations.RequestDeleteConfirmation.Output
+    /// Export all data owned by the signed-in user as a portable JSON archive
+    ///
+    /// - Remark: HTTP `GET /account/export`.
+    /// - Remark: Generated from `#/paths//account/export/get(exportAccount)`.
+    func exportAccount(_ input: Operations.ExportAccount.Input) async throws -> Operations.ExportAccount.Output
     /// List the user's assets and debts (optionally ?kind=asset|liability)
     ///
     /// - Remark: HTTP `GET /assets`.
@@ -407,6 +412,13 @@ extension APIProtocol {
             headers: headers,
             body: body
         ))
+    }
+    /// Export all data owned by the signed-in user as a portable JSON archive
+    ///
+    /// - Remark: HTTP `GET /account/export`.
+    /// - Remark: Generated from `#/paths//account/export/get(exportAccount)`.
+    public func exportAccount(headers: Operations.ExportAccount.Input.Headers = .init()) async throws -> Operations.ExportAccount.Output {
+        try await exportAccount(Operations.ExportAccount.Input(headers: headers))
     }
     /// List the user's assets and debts (optionally ?kind=asset|liability)
     ///

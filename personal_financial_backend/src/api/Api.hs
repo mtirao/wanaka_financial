@@ -35,6 +35,8 @@ import Data.Time (Day)
 import Data.UUID (UUID)
 import Servant
 
+import AccountExportController (AccountExportHeaders)
+import AccountExportDTO (AccountExportDTO)
 import AuthController (CookieHeaders)
 import AuthDTO
 import EquityInsightDTO (EquityInsightDTO)
@@ -64,9 +66,10 @@ type AuthAPI =
     :<|> "logout-all" :> SessionAuth :> Post '[JSON] (CookieHeaders LogoutResponse)
     :<|> "me" :> SessionAuth :> Get '[JSON] UserResponse
 
--- | Self-service account deletion (two-step password confirmation + cascade delete).
+-- | Self-service account data export and two-step account deletion.
 type AccountAPI =
-  "delete-confirmation" :> ReqBody '[JSON] DeleteConfirmationRequest :> Post '[JSON] DeleteConfirmationResponse
+  "export" :> Get '[JSON] (AccountExportHeaders AccountExportDTO)
+    :<|> "delete-confirmation" :> ReqBody '[JSON] DeleteConfirmationRequest :> Post '[JSON] DeleteConfirmationResponse
     :<|> Header "X-Delete-Confirmation" Text :> Delete '[JSON] (CookieHeaders LogoutResponse)
 
 -- | The signed-in user's profile: GET (404 until created), POST creates, PUT replaces.

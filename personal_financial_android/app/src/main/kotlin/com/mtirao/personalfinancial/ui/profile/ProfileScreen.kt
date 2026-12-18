@@ -1,5 +1,7 @@
 package com.mtirao.personalfinancial.ui.profile
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -57,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -73,6 +79,8 @@ import com.mtirao.personalfinancial.ui.components.CurrencyPickerDialog
 import com.mtirao.personalfinancial.ui.components.EmptyStateView
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
+import com.mtirao.personalfinancial.ui.components.LegalDocumentKind
+import com.mtirao.personalfinancial.ui.components.LegalDocumentSheet
 import com.mtirao.personalfinancial.ui.components.SectionCard
 import com.mtirao.personalfinancial.ui.theme.BrandGradient
 import kotlinx.coroutines.launch
@@ -85,6 +93,7 @@ fun ProfileScreen(
 ) {
     val sessionState by sessionStore.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var isLoading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -96,6 +105,31 @@ fun ProfileScreen(
     var securityBanner by remember { mutableStateOf<String?>(null) }
     var securityError by remember { mutableStateOf<String?>(null) }
     var resendingVerification by remember { mutableStateOf(false) }
+    var isExportingData by remember { mutableStateOf(false) }
+    var pendingExportJson by remember { mutableStateOf<String?>(null) }
+    var exportBanner by remember { mutableStateOf<String?>(null) }
+    var exportError by remember { mutableStateOf<String?>(null) }
+    var activeLegalDocument by remember { mutableStateOf<LegalDocumentKind?>(null) }
+
+    val saveExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val json = pendingExportJson
+        pendingExportJson = null
+        if (uri != null && json != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("Unable to open destination file.")
+            }.onSuccess {
+                exportError = null
+                exportBanner = "Account data exported cleanly."
+            }.onFailure { err ->
+                exportBanner = null
+                exportError = err.localizedMessage ?: "Couldn’t save export file."
+            }
+        }
+    }
 
     suspend fun refresh() {
         isLoading = true
@@ -303,6 +337,61 @@ fun ProfileScreen(
 
                             HorizontalDivider()
 
+                            Text("Data & privacy", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+
+                            exportBanner?.let { msg ->
+                                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            exportError?.let { msg -> ErrorBanner(message = msg) }
+
+                            OutlinedButton(
+                                onClick = {
+                                    isExportingData = true
+                                    exportBanner = null
+                                    exportError = null
+                                    scope.launch {
+                                        try {
+                                            val archive = sessionStore.exportAccountData()
+                                            pendingExportJson = archive.json
+                                            saveExportLauncher.launch(archive.filename)
+                                        } catch (e: ApiError) {
+                                            exportError = e.errorDescription
+                                        } catch (t: Throwable) {
+                                            exportError = t.localizedMessage ?: "Couldn’t export account data."
+                                        } finally {
+                                            isExportingData = false
+                                        }
+                                    }
+                                },
+                                enabled = !isExportingData,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null)
+                                Text(if (isExportingData) " Preparing export…" else " Export my data (JSON)")
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = { activeLegalDocument = LegalDocumentKind.PRIVACY_POLICY },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Rounded.VerifiedUser, contentDescription = null)
+                                    Text(" Privacy")
+                                }
+                                OutlinedButton(
+                                    onClick = { activeLegalDocument = LegalDocumentKind.TERMS_OF_SERVICE },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Rounded.Description, contentDescription = null)
+                                    Text(" Terms")
+                                }
+                            }
+
+                            HorizontalDivider()
+
                             OutlinedButton(
                                 onClick = { deletingAccount = true },
                                 modifier = Modifier.fillMaxWidth(),
@@ -349,6 +438,13 @@ fun ProfileScreen(
         DeleteAccountSheet(
             sessionStore = sessionStore,
             onDismiss = { deletingAccount = false },
+        )
+    }
+
+    activeLegalDocument?.let { doc ->
+        LegalDocumentSheet(
+            kind = doc,
+            onDismiss = { activeLegalDocument = null },
         )
     }
 

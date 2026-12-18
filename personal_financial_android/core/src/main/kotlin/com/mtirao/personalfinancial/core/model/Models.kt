@@ -89,6 +89,11 @@ data class RegisterResult(
     val signedIn: Boolean,
 )
 
+data class AccountExportPayload(
+    val json: String,
+    val filename: String,
+)
+
 @Serializable
 data class LoginCredentials(
     val username: String,

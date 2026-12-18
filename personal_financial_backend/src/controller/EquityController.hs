@@ -10,6 +10,7 @@ module EquityController
 where
 
 import Control.Monad.IO.Class (liftIO)
+import Data.Aeson (object, (.=))
 import Data.Char (isAsciiUpper, isDigit)
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
@@ -19,10 +20,10 @@ import Hasql.Pool (Pool)
 import Rel8 (Result)
 import Servant (Handler, err400, err404)
 
-import ApiError (throwApiError)
+import ApiError (throwApiError, throwRateLimited, throwServiceUnavailable)
 import DbRun (runDb)
 import EquityInsightDTO (EquityInsightDTO)
-import EquityService (EquityEnv, analyzeTickers)
+import EquityService (AiQuotaExceeded (..), EquityEnv, EquityServiceError (..), analyzeTickersForUser)
 import HoldingRepo (listEquityAssets)
 import Tables (Asset (..))
 
@@ -48,16 +49,41 @@ extractEquityTickers = go Set.empty
             then go seen rest
             else sym : go (Set.insert sym seen) rest
 
+throwEquityError :: EquityServiceError -> Handler a
+throwEquityError (EquityQuotaError q) =
+  throwRateLimited
+    "AI_QUOTA_EXCEEDED"
+    "You have reached your AI equity insight quota. Please try again later."
+    q.retryAfterSeconds
+    ( Just $
+        object
+          [ "retryAfterSeconds" .= q.retryAfterSeconds,
+            "hourlyLimit" .= q.hourlyLimit,
+            "dailyLimit" .= q.dailyLimit
+          ]
+    )
+throwEquityError (EquityMarketDataUnavailable mRetry reason) =
+  throwServiceUnavailable
+    "MARKET_DATA_UNAVAILABLE"
+    "Market data is temporarily unavailable. Please try again shortly."
+    mRetry
+    ( Just $
+        object
+          [ "retryAfterSeconds" .= mRetry,
+            "reason" .= reason
+          ]
+    )
+
 -- | @GET /api/equities/analyze/{ticker}[?ai=true]@
-analyzeEquityHandler :: EquityEnv -> Text -> Maybe Bool -> Handler EquityInsightDTO
-analyzeEquityHandler env rawTicker mAi = do
+analyzeEquityHandler :: EquityEnv -> Text -> Text -> Maybe Bool -> Handler EquityInsightDTO
+analyzeEquityHandler env owner rawTicker mAi = do
   ticker <- case normalizeTicker rawTicker of
     Left msg -> throwApiError err400 "INVALID_TICKER" msg
     Right sym -> pure sym
-  results <- liftIO (analyzeTickers env (fromMaybe False mAi) [ticker])
-  case results of
-    [] -> throwApiError err404 "EQUITY_DATA_NOT_FOUND" ("No market data returned for " <> ticker <> ".")
-    (r : _) -> pure r
+  liftIO (analyzeTickersForUser env owner (fromMaybe False mAi) [ticker]) >>= \case
+    Left err -> throwEquityError err
+    Right [] -> throwApiError err404 "EQUITY_DATA_NOT_FOUND" ("No market data returned for " <> ticker <> ".")
+    Right (r : _) -> pure r
 
 -- | @GET /api/equities/analyze/batch/default[?ai=true]@
 -- Resolves tickers from the signed-in user's @category = 'equity'@ assets in Postgres.
@@ -67,8 +93,8 @@ analyzeDefaultEquitiesHandler env pool owner mAi = do
   let tickers = extractEquityTickers assets
   if null tickers
     then throwApiError err404 "NO_EQUITY_HOLDINGS" "No equity holdings found for your account."
-    else do
-      results <- liftIO (analyzeTickers env (fromMaybe False mAi) tickers)
-      case results of
-        [] -> throwApiError err404 "EQUITY_DATA_NOT_FOUND" "No market data returned for your equity holdings."
-        xs -> pure xs
+    else
+      liftIO (analyzeTickersForUser env owner (fromMaybe False mAi) tickers) >>= \case
+        Left err -> throwEquityError err
+        Right [] -> throwApiError err404 "EQUITY_DATA_NOT_FOUND" "No market data returned for your equity holdings."
+        Right xs -> pure xs

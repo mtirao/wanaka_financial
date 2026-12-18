@@ -18,11 +18,17 @@ module Session
     tokenFromCookies,
     sessionCookie,
     expiredCookie,
+    nextSlidingExpiry,
     authHandler,
+    runSessionCleanupOnce,
+    sessionCleanupLoop,
   )
 where
 
+import Control.Concurrent (threadDelay)
+import Control.Exception (SomeAsyncException, SomeException, catch, fromException, throwIO)
 import Control.Lens ((&), (.~))
+import Control.Monad (forever)
 import Control.Monad.IO.Class (liftIO)
 import Crypto.Hash (Digest, SHA256, hash)
 import Crypto.Random (getRandomBytes)
@@ -34,19 +40,21 @@ import Data.OpenApi
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
-import Data.Time (NominalDiffTime, getCurrentTime)
+import qualified Data.Text.IO as TIO
+import Data.Time (NominalDiffTime, UTCTime, addUTCTime, diffUTCTime, getCurrentTime)
 import Hasql.Pool (Pool)
 import Network.HTTP.Types (hCookie)
 import Network.Wai (Request, requestHeaders)
 import Servant
 import Servant.OpenApi (HasOpenApi (..))
 import Servant.Server.Experimental.Auth (AuthHandler, AuthServerData, mkAuthHandler)
+import System.IO (stderr)
 import Web.Cookie
 
 import ApiError (throwApiError)
 import DbRun (runDb)
-import SessionRepo (findActiveSession)
-import Tables (User (..))
+import SessionRepo (deleteExpiredAuthTokens, deleteExpiredSessions, extendSessionExpiry, findActiveSession)
+import Tables (Session (..), User (..))
 
 -- | Combinator for routes that need a signed-in user.
 type SessionAuth = AuthProtect "session"
@@ -56,7 +64,9 @@ type instance AuthServerData SessionAuth = CurrentUser
 data SessionConfig = SessionConfig
   { ttl :: NominalDiffTime, -- ^ sign-in without "remember me" (browser-session cookie)
     rememberTtl :: NominalDiffTime, -- ^ sign-in with "remember me" (persistent cookie)
-    secureCookie :: Bool -- ^ add the Secure attribute (HTTPS deployments)
+    secureCookie :: Bool, -- ^ add the Secure attribute (HTTPS deployments)
+    slidingExpiry :: Bool, -- ^ extend expires_at once past halfway through TTL
+    cleanupIntervalSeconds :: Int -- ^ periodic expired session/token cleanup interval (<= 0 disables)
   }
 
 -- | The signed-in user, resolved from the session cookie.
@@ -110,13 +120,41 @@ baseCookie cfg =
       setCookieSecure = cfg.secureCookie
     }
 
-authHandler :: Pool -> AuthHandler Request CurrentUser
-authHandler pool = mkAuthHandler $ \req -> do
+-- | Throttled sliding session expiry calculation.
+-- Extends a browser session to @now + ttl@ once fewer than @ttl / 2@ seconds remain,
+-- and extends a persistent ("remember me") session to @now + rememberTtl@ once fewer
+-- than @rememberTtl / 2@ seconds remain. Returns 'Nothing' when sliding is disabled,
+-- the session has already expired, or enough lifetime remains (avoiding DB writes on
+-- every request).
+nextSlidingExpiry :: SessionConfig -> UTCTime -> UTCTime -> Maybe UTCTime
+nextSlidingExpiry cfg now currentExpiresAt
+  | not cfg.slidingExpiry = Nothing
+  | remaining <= 0 = Nothing
+  | remaining > cfg.ttl =
+      if remaining < cfg.rememberTtl / 2
+        then Just (addUTCTime cfg.rememberTtl now)
+        else Nothing
+  | otherwise =
+      if remaining < cfg.ttl / 2
+        then Just (addUTCTime cfg.ttl now)
+        else Nothing
+  where
+    remaining = diffUTCTime currentExpiresAt now
+
+authHandler :: SessionConfig -> Pool -> AuthHandler Request CurrentUser
+authHandler cfg pool = mkAuthHandler $ \req -> do
   token <- maybe unauthorized pure (lookup hCookie (requestHeaders req) >>= tokenFromCookies)
   now <- liftIO getCurrentTime
   let h = hashToken token
   runDb "SESSION" (findActiveSession h now pool) >>= \case
-    ((_, u) : _) ->
+    ((sess, u) : _) -> do
+      case nextSlidingExpiry cfg now sess.expiresAt of
+        Nothing -> pure ()
+        Just newExp ->
+          liftIO $
+            extendSessionExpiry h newExp pool >>= \case
+              Right () -> pure ()
+              Left err -> TIO.hPutStrLn stderr ("[session] sliding expiry update failed: " <> T.pack (show err))
       pure
         CurrentUser
           { userId = u.userId,
@@ -127,6 +165,41 @@ authHandler pool = mkAuthHandler $ \req -> do
     [] -> unauthorized
   where
     unauthorized = throwApiError err401 "UNAUTHORIZED" "Sign in to continue."
+
+-- | Prune expired sessions and expired auth tokens once (best-effort, logs on error).
+runSessionCleanupOnce :: Pool -> IO ()
+runSessionCleanupOnce pool =
+  sweep `catch` \(e :: SomeException) ->
+    case fromException e :: Maybe SomeAsyncException of
+      Just asyncEx -> throwIO asyncEx
+      Nothing -> TIO.hPutStrLn stderr ("[session] cleanup sweep failed: " <> T.pack (show e))
+  where
+    sweep = do
+      now <- getCurrentTime
+      deleteExpiredSessions now pool >>= \case
+        Right () -> pure ()
+        Left err -> TIO.hPutStrLn stderr ("[session] expired session cleanup failed: " <> T.pack (show err))
+      deleteExpiredAuthTokens now pool >>= \case
+        Right () -> pure ()
+        Left err -> TIO.hPutStrLn stderr ("[session] expired auth token cleanup failed: " <> T.pack (show err))
+
+-- | Background loop pruning expired sessions and auth tokens on startup and every
+-- @intervalSeconds@ thereafter. Intended to be run inside @withAsync@.
+sessionCleanupLoop :: Pool -> Int -> IO ()
+sessionCleanupLoop pool intervalSeconds
+  | intervalSeconds <= 0 = pure ()
+  | otherwise = forever $ do
+      runSessionCleanupOnce pool
+      sleepSeconds intervalSeconds
+  where
+    -- Sleep in chunks of at most 600s to stay safe against 32-bit Int microsecond overflow.
+    sleepSeconds :: Int -> IO ()
+    sleepSeconds n
+      | n <= 0 = pure ()
+      | otherwise = do
+          let chunk = min 600 n
+          threadDelay (chunk * 1000000)
+          sleepSeconds (n - chunk)
 
 -- | OpenAPI: routes under 'SessionAuth' need the session cookie.
 instance (HasOpenApi sub) => HasOpenApi (AuthProtect "session" :> sub) where

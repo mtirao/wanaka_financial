@@ -1,5 +1,6 @@
 package com.mtirao.personalfinancial.data
 
+import com.mtirao.personalfinancial.core.model.AccountExportPayload
 import com.mtirao.personalfinancial.core.model.AssessmentInput
 import com.mtirao.personalfinancial.core.model.InvestorProfile
 import com.mtirao.personalfinancial.core.model.InvestorProfilePolicy
@@ -173,6 +174,9 @@ class SessionStore(
         run { it.logoutAll() }
         signOutLocally(notice = "You have been signed out from all devices.")
     }
+
+    suspend fun exportAccountData(): AccountExportPayload =
+        run { it.exportAccountData() }
 
     suspend fun deleteAccount(password: String) {
         run { it.deleteAccount(password) }

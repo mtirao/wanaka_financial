@@ -1,5 +1,7 @@
 import {
   CheckCircle2,
+  Download,
+  FileText,
   House,
   IdCard,
   KeyRound,
@@ -10,19 +12,25 @@ import {
   Phone,
   Plus,
   ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Trash2,
   User,
   UserRound,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { EmptyState, ErrorState, PageLoader } from '@/components/ui/PageStates'
-import { useCurrentUser, useLogoutAll, useResendVerification } from '@/features/auth/useAuth'
+import {
+  useCurrentUser,
+  useExportAccountData,
+  useLogoutAll,
+  useResendVerification,
+} from '@/features/auth/useAuth'
 import { ChangePasswordDialog } from './ChangePasswordDialog'
 import { DeleteAccountDialog } from './DeleteAccountDialog'
 import { displayName, initialsOf, useProfile } from './hooks'
@@ -40,6 +48,26 @@ export function ProfilePage() {
 
   const resendVerification = useResendVerification()
   const logoutAll = useLogoutAll()
+  const exportData = useExportAccountData()
+  const [exportedFilename, setExportedFilename] = useState<string | null>(null)
+
+  const handleExportData = () => {
+    setExportedFilename(null)
+    exportData.mutate(undefined, {
+      onSuccess: ({ data, filename }) => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const anchor = document.createElement('a')
+        anchor.href = url
+        anchor.download = filename
+        document.body.appendChild(anchor)
+        anchor.click()
+        anchor.remove()
+        URL.revokeObjectURL(url)
+        setExportedFilename(filename)
+      },
+    })
+  }
 
   let content: ReactNode
   if (isPending) content = <PageLoader />
@@ -132,6 +160,40 @@ export function ProfilePage() {
                 <Button variant="secondary" onClick={() => setConfirmLogoutAll(true)}>
                   <LogOut className="size-4" aria-hidden /> Sign out everywhere
                 </Button>
+              </div>
+            </Card>
+
+            <Card className="p-5 sm:p-6">
+              <h2 className="font-semibold">Data &amp; privacy</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Download a portable JSON copy of all your personal and financial data, or review our
+                legal documents.
+              </p>
+
+              {exportedFilename && !exportData.isError && (
+                <Alert variant="success" className="mt-4">
+                  Downloaded <span className="font-mono text-xs">{exportedFilename}</span>.
+                </Alert>
+              )}
+              {exportData.isError && <Alert className="mt-4">{exportData.error.message}</Alert>}
+
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Button variant="secondary" loading={exportData.isPending} onClick={handleExportData}>
+                  <Download className="size-4" aria-hidden />
+                  {exportData.isPending ? 'Preparing export…' : 'Export my data (JSON)'}
+                </Button>
+                <Link
+                  to="/privacy"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  <ShieldCheck className="size-4" aria-hidden /> Privacy Policy
+                </Link>
+                <Link
+                  to="/terms"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  <FileText className="size-4" aria-hidden /> Terms of Service
+                </Link>
               </div>
             </Card>
 

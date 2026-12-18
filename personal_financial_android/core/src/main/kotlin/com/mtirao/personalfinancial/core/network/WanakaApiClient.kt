@@ -82,6 +82,10 @@ class WanakaApiClient(
         return response.body() ?: throw ApiError.DECODING
     }
 
+    /** Runs a generated-client call returning the raw Retrofit [Response] (headers + body). */
+    suspend fun <T> callResponse(operation: suspend (DefaultApi) -> Response<T>): Response<T> =
+        executeRaw(operation)
+
     /** Runs a generated-client call expecting an empty body (204 No Content / 200 Unit). */
     suspend fun callNoContent(operation: suspend (DefaultApi) -> Response<Unit>) {
         executeRaw(operation)

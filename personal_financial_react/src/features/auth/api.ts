@@ -18,9 +18,15 @@ import type { AuthConfig, LoginCredentials, RegisterInput, RegisterResult, User 
  *   GET    /auth/me                    -> 200 { user } | 401 UNAUTHORIZED
  *   POST   /auth/logout                -> 200 { ok: true } (ends current session, clears cookie)
  *   POST   /auth/logout-all            -> 200 { ok: true } (revokes all sessions for user)
+ *   GET    /account/export             -> 200 AccountExportDTO (portable JSON archive)
  *   POST   /account/delete-confirmation { password } -> 200 { confirmationToken, expiresAt }
  *   DELETE /account                    Header: X-Delete-Confirmation -> 200 { ok: true }
  */
+export interface AccountExportDownload {
+  data: unknown
+  filename: string
+}
+
 export interface AuthApi {
   config(): Promise<AuthConfig>
   login(credentials: LoginCredentials): Promise<User>
@@ -33,6 +39,7 @@ export interface AuthApi {
   me(): Promise<User | null>
   logout(): Promise<void>
   logoutAll(): Promise<void>
+  exportAccountData(): Promise<AccountExportDownload>
   deleteAccount(password: string): Promise<void>
 }
 
@@ -164,6 +171,19 @@ const httpAuthApi: AuthApi = {
   async logoutAll() {
     try {
       await http.post('/auth/logout-all')
+    } catch (error) {
+      throw toApiError(error)
+    }
+  },
+
+  async exportAccountData() {
+    try {
+      const response = await http.get<unknown>('/account/export')
+      const disposition = String(response.headers['content-disposition'] ?? '')
+      const match = disposition.match(/filename="?([^";]+)"?/i)
+      const fallbackDate = new Date().toISOString().slice(0, 10)
+      const filename = match?.[1] || `wanaka-account-export-${fallbackDate}.json`
+      return { data: response.data, filename }
     } catch (error) {
       throw toApiError(error)
     }

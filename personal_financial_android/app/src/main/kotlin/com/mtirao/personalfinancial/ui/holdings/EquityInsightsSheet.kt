@@ -355,11 +355,22 @@ fun EquityInsightsSheet(
                         }
                     }
 
-                    Text(
-                        "Technical signals are informational only and do not constitute financial advice.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            "Technical indicators, signals, and AI summaries are for informational purposes only and do not constitute financial, investment, or tax advice.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
 
                     BrandButton(
                         text = "Update value to ${roundedClose.money(asset.currency)}",

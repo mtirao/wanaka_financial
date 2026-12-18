@@ -60,6 +60,8 @@ import com.mtirao.personalfinancial.data.SessionStore
 import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
+import com.mtirao.personalfinancial.ui.components.LegalDocumentKind
+import com.mtirao.personalfinancial.ui.components.LegalDocumentSheet
 import com.mtirao.personalfinancial.ui.theme.BrandGradient
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -81,6 +83,7 @@ fun LoginScreen(sessionStore: SessionStore) {
     var editingServer by remember { mutableStateOf(false) }
     var showingRegister by remember { mutableStateOf(false) }
     var showingForgotPassword by remember { mutableStateOf(false) }
+    var activeLegalDocument by remember { mutableStateOf<LegalDocumentKind?>(null) }
     var authConfig by remember { mutableStateOf<AuthConfig?>(null) }
 
     LaunchedEffect(sessionState.serverUrl) {
@@ -301,6 +304,19 @@ fun LoginScreen(sessionStore: SessionStore) {
                         fontWeight = FontWeight.Medium,
                     )
                 }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(onClick = { activeLegalDocument = LegalDocumentKind.PRIVACY_POLICY }) {
+                        Text("Privacy Policy", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { activeLegalDocument = LegalDocumentKind.TERMS_OF_SERVICE }) {
+                        Text("Terms of Service", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }
@@ -329,6 +345,13 @@ fun LoginScreen(sessionStore: SessionStore) {
         ForgotPasswordSheet(
             sessionStore = sessionStore,
             onDismiss = { showingForgotPassword = false },
+        )
+    }
+
+    activeLegalDocument?.let { doc ->
+        LegalDocumentSheet(
+            kind = doc,
+            onDismiss = { activeLegalDocument = null },
         )
     }
 }

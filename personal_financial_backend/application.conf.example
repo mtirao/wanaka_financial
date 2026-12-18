@@ -20,9 +20,25 @@ server {
 }
 
 session {
-  ttl_minutes = 60       # SESSION_TTL_MINUTES overrides
-  remember_days = 30     # SESSION_REMEMBER_DAYS overrides
-  secure_cookie = false  # SESSION_SECURE_COOKIE overrides (true in production / HTTPS)
+  ttl_minutes = 60                  # SESSION_TTL_MINUTES overrides
+  remember_days = 30                # SESSION_REMEMBER_DAYS overrides
+  secure_cookie = false             # SESSION_SECURE_COOKIE overrides (true in production / HTTPS; also enables HSTS)
+  sliding_expiry = true             # SESSION_SLIDING_EXPIRY overrides (extends active sessions past halfway TTL)
+  cleanup_interval_seconds = 3600   # SESSION_CLEANUP_INTERVAL_SECONDS overrides (0 disables background sweep)
+}
+
+security {
+  # allowed_origins = ""            # SECURITY_ALLOWED_ORIGINS overrides (comma-separated browser origins for CSRF check)
+}
+
+rate_limit {
+  enabled = true                    # RATE_LIMIT_ENABLED overrides
+  auth_window_seconds = 900         # RATE_LIMIT_AUTH_WINDOW_SECONDS overrides (default 15 minutes)
+  login_ip_max = 30                 # RATE_LIMIT_LOGIN_IP_MAX overrides (0 disables)
+  login_account_max = 10            # RATE_LIMIT_LOGIN_ACCOUNT_MAX overrides (failed logins per account; 0 disables)
+  register_ip_max = 10              # RATE_LIMIT_REGISTER_IP_MAX overrides (0 disables)
+  password_reset_ip_max = 5         # RATE_LIMIT_PASSWORD_RESET_IP_MAX overrides (0 disables)
+  verify_email_ip_max = 15          # RATE_LIMIT_VERIFY_EMAIL_IP_MAX overrides (0 disables)
 }
 
 auth {
@@ -40,11 +56,18 @@ email {
 equity {
   period = "6mo"                    # EQUITY_FETCH_PERIOD overrides (use "1y" for SMA-200)
   interval = "1d"                   # EQUITY_FETCH_INTERVAL overrides
-  cache_ttl_seconds = 300           # EQUITY_CACHE_TTL_SECONDS overrides
+  cache_ttl_seconds = 1800          # EQUITY_CACHE_TTL_SECONDS overrides (default 30 minutes)
+  stale_cache_ttl_seconds = 86400   # EQUITY_STALE_CACHE_TTL_SECONDS overrides (24h stale fallback on upstream outage)
   max_concurrency = 4               # EQUITY_MAX_CONCURRENCY overrides
+  market_data_provider = "auto"     # EQUITY_MARKET_DATA_PROVIDER: auto | yahoo | twelvedata | eodhd | comma-separated chain
+  twelvedata_api_key_env = "TWELVEDATA_API_KEY"  # EQUITY_TWELVEDATA_API_KEY_ENV overrides
+  eodhd_api_key_env = "EODHD_API_KEY"            # EQUITY_EODHD_API_KEY_ENV overrides
+  provider_429_cooldown_seconds = 60             # EQUITY_PROVIDER_429_COOLDOWN_SECONDS overrides
   ai_enabled = true                 # EQUITY_AI_ENABLED overrides
   ai_model = "claude-sonnet-5-5"    # EQUITY_AI_MODEL overrides
   ai_api_key_env = "ANTHROPIC_API_KEY"  # EQUITY_AI_API_KEY_ENV overrides
+  ai_quota_hourly = 15              # EQUITY_AI_QUOTA_HOURLY overrides (uncached AI summaries/user/hour; 0 disables)
+  ai_quota_daily = 50               # EQUITY_AI_QUOTA_DAILY overrides (uncached AI summaries/user/day; 0 disables)
 }
 
 fx {

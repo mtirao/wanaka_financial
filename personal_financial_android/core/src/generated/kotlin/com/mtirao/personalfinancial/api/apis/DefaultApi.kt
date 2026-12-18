@@ -7,6 +7,7 @@ import okhttp3.RequestBody
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+import com.mtirao.personalfinancial.api.models.AccountExportDTO
 import com.mtirao.personalfinancial.api.models.ApiError
 import com.mtirao.personalfinancial.api.models.AssessmentRequest
 import com.mtirao.personalfinancial.api.models.AssetDTO
@@ -393,6 +394,18 @@ interface DefaultApi {
      */
     @DELETE("assets/{id}/valuations/{valuationId}")
     suspend fun deleteValuation(@Path("id") id: kotlin.String, @Path("valuationId") valuationId: kotlin.String): Response<Unit>
+
+    /**
+     * Export all data owned by the signed-in user as a portable JSON archive
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @return [AccountExportDTO]
+     */
+    @GET("account/export")
+    suspend fun exportAccount(): Response<AccountExportDTO>
 
     /**
      * Request a single-use password reset email (always returns ok)

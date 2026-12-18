@@ -1,6 +1,66 @@
 {
   "components": {
     "schemas": {
+      "AccountExportDTO": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/ExportAccountDTO"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/AssetDTO"
+            },
+            "type": "array"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/ExpenseDTO"
+            },
+            "type": "array"
+          },
+          "exportedAt": {
+            "$ref": "#/components/schemas/UTCTime"
+          },
+          "investorProfile": {
+            "$ref": "#/components/schemas/InvestorProfileDTO"
+          },
+          "nudges": {
+            "$ref": "#/components/schemas/ExportNudgesDTO"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/Preferences"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileDTO"
+          },
+          "schemaVersion": {
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "type": "integer"
+          },
+          "shopping": {
+            "$ref": "#/components/schemas/ExportShoppingDTO"
+          },
+          "valuations": {
+            "items": {
+              "$ref": "#/components/schemas/ValuationDTO"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "exportedAt",
+          "account",
+          "preferences",
+          "assets",
+          "valuations",
+          "expenses",
+          "shopping",
+          "nudges"
+        ],
+        "type": "object"
+      },
       "AllocationTarget": {
         "properties": {
           "alternativesPct": {
@@ -499,6 +559,81 @@
           "advanced"
         ],
         "type": "string"
+      },
+      "ExportAccountDTO": {
+        "properties": {
+          "createdAt": {
+            "$ref": "#/components/schemas/UTCTime"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "emailVerifiedAt": {
+            "$ref": "#/components/schemas/UTCTime"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "status",
+          "emailVerified",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "ExportNudgesDTO": {
+        "properties": {
+          "goal": {
+            "$ref": "#/components/schemas/NudgeGoalDTO"
+          },
+          "logs": {
+            "items": {
+              "$ref": "#/components/schemas/NudgeLogDTO"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "logs"
+        ],
+        "type": "object"
+      },
+      "ExportShoppingDTO": {
+        "properties": {
+          "lists": {
+            "items": {
+              "$ref": "#/components/schemas/ShoppingListDetailDTO"
+            },
+            "type": "array"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductDTO"
+            },
+            "type": "array"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreDTO"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "stores",
+          "products",
+          "lists"
+        ],
+        "type": "object"
       },
       "FinancialCapacity": {
         "properties": {
@@ -2205,6 +2340,51 @@
           }
         ],
         "summary": "Verify password and issue a short-lived single-use token to confirm account deletion"
+      }
+    },
+    "/account/export": {
+      "get": {
+        "operationId": "exportAccount",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountExportDTO"
+                }
+              }
+            },
+            "description": "",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error response (any 4xx/5xx status)"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Export all data owned by the signed-in user as a portable JSON archive"
       }
     },
     "/assets": {

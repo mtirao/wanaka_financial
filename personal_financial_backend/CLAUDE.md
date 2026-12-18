@@ -55,7 +55,9 @@ stack exec wanaka-personal-financial-backend -- migrate up
 app/
   Main.hs                 CLI (--openapi, user add/password), config, hasql pool (lazy connections), warp
 src/
-  Server.hs               logStdout → jsonErrorMiddleware → serveWithContext (session authHandler, errorFormatters)
+  Server.hs               logStdout → securityHeaders → csrfOrigin → authRateLimit → spa → jsonError → serveWithContext (session authHandler, errorFormatters)
+  SecurityMiddleware.hs   security response headers (CSP, XFO, XCTO, HSTS) and CSRF Origin/Referer/Sec-Fetch-Site checks
+  RateLimiter.hs          sliding-window IP + per-account auth rate limiting and multi-window per-user AI equity quotas (429 + Retry-After)
   api/Api.hs              the Servant API type (all routes, under /api)
   api/ApiDocs.hs          OpenAPI 3 (servant-openapi3): operationIds/summaries, default ApiError response
   auth/Session.hs         cookie sessions: token generation/hashing, Set-Cookie values, AuthProtect "session" handler
@@ -65,6 +67,7 @@ src/
   domain/Fx.hs            exchange-rate snapshot re-basing, conversion factor, offline fallback rates
   fx/FxClient.hs          live FX HTTP providers (ExchangeRate-API, Currency API, Frankfurter, custom URL)
   fx/FxService.hs         single-flight TTL cache, stale-cache resilience, and offline fallback
+  equity/                 market-data provider chain (Yahoo Finance + Twelve Data + EODHD with 429 telemetry/cooldowns), single-flight TTL + stale cache, per-user AI quotas
   domain/NetWorth.hs      pure net-worth aggregation (port of wanaka_bff's WanakaBff.NetWorth)
   domain/InvestorScoring.hs  risk scoring (port of wanaka_investor_profile's Domain.Scoring)
   domain/InvestorProfilePolicy.hs  the yearly-review rule: Standing (Missing | Expired due | Current due), reviewDueAt
@@ -81,12 +84,13 @@ db/schema.sql             cumulative reference schema snapshot (kept in sync wit
 ## Auth and sessions
 
 - `POST /api/auth/login` `{ username | email, password, rememberMe? }`: username is matched case-insensitively (unique index on `lower(username)`), the password with bcrypt. Success creates a 256-bit random token; the browser gets it in the `wanaka_session` cookie (`HttpOnly; SameSite=Lax; Path=/`, `Secure` when `session.secure_cookie`); `sessions` stores only its **SHA-256**, the user and `expires_at`.
-  - `rememberMe: true` → persistent cookie (`Max-Age` = `remember_days`) and the same server expiry; otherwise a browser-session cookie (no `Max-Age`) and `ttl_minutes` server expiry. Expiry is fixed (not sliding).
+  - `rememberMe: true` → persistent cookie (`Max-Age` = `remember_days`) and the same server expiry; otherwise a browser-session cookie (no `Max-Age`) and `ttl_minutes` server expiry. Expiry slides automatically once fewer than half of the TTL remains (`session.sliding_expiry`, default `true`), and a background worker prunes expired `sessions` and `auth_tokens` periodically (`session.cleanup_interval_seconds`, default 3600s).
+  - Mutating requests (`POST`/`PUT`/`PATCH`/`DELETE`) pass through `csrfOriginMiddleware` (`Origin` / `Referer` / `Sec-Fetch-Site` validation; `403 CSRF_ORIGIN_MISMATCH` on cross-site browser requests), and all responses include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy`, and `Strict-Transport-Security` (when `SESSION_SECURE_COOKIE=true`).
   - Errors: `401 INVALID_CREDENTIALS` for unknown user, wrong password or blank fields (same message and timing — `burnVerification` runs bcrypt for unknown users); `403 ACCOUNT_DISABLED` (`users.status = 'disabled'`, only after a correct password); `400 INVALID_REQUEST_BODY`.
   - Expired sessions are deleted on every sign-in.
 - `GET /api/auth/me` → `{ user: { id, username, emailVerified } }`; `POST /api/auth/logout` → deletes the session (if any) and clears the cookie, always `200 { ok: true }`.
 - Public routes: `/api/health`, `/api/openapi.json`, `/api/auth/config`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/register`, `/api/auth/verify-email`, `/api/auth/forgot-password`, `/api/auth/reset-password`. Every other route is `SessionAuth` (`AuthProtect "session"`): a missing, unknown or expired session, or a disabled user, is `401 UNAUTHORIZED` before the handler runs.
-- Self-service registration (`POST /api/auth/register`) is controlled by `auth.registration_mode` (`invite` | `open` | `closed`; `AUTH_REGISTRATION_MODE`) and optional email verification (`AUTH_REQUIRE_EMAIL_VERIFICATION`). Invite codes are managed with `invite create|send|list|revoke`, and users can also be provisioned directly via `user add` / `user password`. Authenticated account management includes `resend-verification`, `change-password`, `logout-all`, and two-step `POST /api/account/delete-confirmation` + `DELETE /api/account`.
+- Self-service registration (`POST /api/auth/register`) is controlled by `auth.registration_mode` (`invite` | `open` | `closed`; `AUTH_REGISTRATION_MODE`) and optional email verification (`AUTH_REQUIRE_EMAIL_VERIFICATION`). Invite codes are managed with `invite create|send|list|revoke`, and users can also be provisioned directly via `user add` / `user password`. Authenticated account management (ungated by investor profile) includes `resend-verification`, `change-password`, `logout-all`, self-service GDPR data export (`GET /api/account/export`), and two-step `POST /api/account/delete-confirmation` + `DELETE /api/account`.
 
 ## API
 

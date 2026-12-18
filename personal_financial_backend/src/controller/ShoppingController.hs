@@ -37,6 +37,8 @@ module ShoppingController
     shoppingItemChecks,
     toStoreDTO,
     toProductDTO,
+    toItemDTO,
+    toListDetailDTO,
     expenseDescriptionForList,
   )
 where

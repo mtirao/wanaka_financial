@@ -502,6 +502,18 @@ export function HomePage() {
               </a>
             ))}
             <Link
+              to="/privacy"
+              className="transition-colors hover:text-slate-900 dark:hover:text-white"
+            >
+              Privacy
+            </Link>
+            <Link
+              to="/terms"
+              className="transition-colors hover:text-slate-900 dark:hover:text-white"
+            >
+              Terms
+            </Link>
+            <Link
               to={ctaTo}
               className="font-semibold text-brand-600 transition-colors hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
             >

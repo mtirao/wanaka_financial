@@ -1,5 +1,6 @@
 package com.mtirao.personalfinancial.ui.auth
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,8 @@ import com.mtirao.personalfinancial.data.SessionStore
 import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
+import com.mtirao.personalfinancial.ui.components.LegalDocumentKind
+import com.mtirao.personalfinancial.ui.components.LegalDocumentSheet
 import com.mtirao.personalfinancial.ui.components.SectionCard
 import kotlinx.coroutines.launch
 
@@ -65,6 +68,7 @@ fun RegisterSheet(
     var submitError by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
     var pendingEmail by remember { mutableStateOf<String?>(null) }
+    var activeLegalDocument by remember { mutableStateOf<LegalDocumentKind?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -236,7 +240,42 @@ fun RegisterSheet(
                         }
                     },
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "By creating an account you agree to our ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Terms",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { activeLegalDocument = LegalDocumentKind.TERMS_OF_SERVICE },
+                    )
+                    Text(
+                        " & ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Privacy Policy",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { activeLegalDocument = LegalDocumentKind.PRIVACY_POLICY },
+                    )
+                }
             }
         }
+    }
+
+    activeLegalDocument?.let { doc ->
+        LegalDocumentSheet(
+            kind = doc,
+            onDismiss = { activeLegalDocument = null },
+        )
     }
 }

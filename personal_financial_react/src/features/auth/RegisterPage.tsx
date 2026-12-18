@@ -198,6 +198,18 @@ export function RegisterPage() {
         <Button type="submit" loading={registerMutation.isPending} className="w-full">
           {registerMutation.isPending ? 'Creating account…' : 'Create account'}
         </Button>
+
+        <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+          By creating an account, you agree to our{' '}
+          <Link to="/terms" className="font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400">
+            Terms of Service
+          </Link>{' '}
+          and{' '}
+          <Link to="/privacy" className="font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400">
+            Privacy Policy
+          </Link>
+          .
+        </p>
       </form>
 
       <p className="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">

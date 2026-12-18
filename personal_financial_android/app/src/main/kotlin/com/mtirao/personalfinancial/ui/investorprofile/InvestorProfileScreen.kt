@@ -179,6 +179,19 @@ fun InvestorProfileScreen(
                                 onPrimaryAction = { showingAssessment = true },
                             )
                         }
+                        item {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Text(
+                                    "Investor profile results and suggested allocations are general informational guidance, not personal financial, investment, or tax advice.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                     else -> {
                         item { ReviewStatusCard(profile = profile, standing = standing, onReview = { showingAssessment = true }) }

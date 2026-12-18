@@ -8,6 +8,7 @@ module ExpenseController
     deleteExpenseHandler,
     -- * Pure helpers (exported for unit tests)
     toExpenseDTO,
+    toExpenseDTOWithList,
     fromRequest,
     expenseChecks,
   )
