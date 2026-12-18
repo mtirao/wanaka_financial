@@ -120,6 +120,21 @@
                 ],
                 "type": "object"
             },
+            "AuthConfigDTO": {
+                "properties": {
+                    "emailVerificationRequired": {
+                        "type": "boolean"
+                    },
+                    "registrationMode": {
+                        "$ref": "#/components/schemas/RegistrationMode"
+                    }
+                },
+                "required": [
+                    "registrationMode",
+                    "emailVerificationRequired"
+                ],
+                "type": "object"
+            },
             "CategoryTotal": {
                 "properties": {
                     "category": {
@@ -143,6 +158,21 @@
                     "category",
                     "value",
                     "count"
+                ],
+                "type": "object"
+            },
+            "ChangePasswordRequest": {
+                "properties": {
+                    "currentPassword": {
+                        "type": "string"
+                    },
+                    "newPassword": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "currentPassword",
+                    "newPassword"
                 ],
                 "type": "object"
             },
@@ -251,6 +281,32 @@
                 "example": "2016-07-22",
                 "format": "date",
                 "type": "string"
+            },
+            "DeleteConfirmationRequest": {
+                "properties": {
+                    "password": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "password"
+                ],
+                "type": "object"
+            },
+            "DeleteConfirmationResponse": {
+                "properties": {
+                    "confirmationToken": {
+                        "type": "string"
+                    },
+                    "expiresAt": {
+                        "$ref": "#/components/schemas/UTCTime"
+                    }
+                },
+                "required": [
+                    "confirmationToken",
+                    "expiresAt"
+                ],
+                "type": "object"
             },
             "EquityIndicatorsDTO": {
                 "properties": {
@@ -472,6 +528,17 @@
                     "investableAmount",
                     "monthlyContribution",
                     "currency"
+                ],
+                "type": "object"
+            },
+            "ForgotPasswordRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "email"
                 ],
                 "type": "object"
             },
@@ -1355,6 +1422,69 @@
                 ],
                 "type": "object"
             },
+            "RegisterRequest": {
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "inviteCode": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    },
+                    "rememberMe": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "email",
+                    "password"
+                ],
+                "type": "object"
+            },
+            "RegisterResponse": {
+                "properties": {
+                    "emailVerificationRequired": {
+                        "type": "boolean"
+                    },
+                    "signedIn": {
+                        "type": "boolean"
+                    },
+                    "user": {
+                        "$ref": "#/components/schemas/UserDTO"
+                    }
+                },
+                "required": [
+                    "user",
+                    "emailVerificationRequired",
+                    "signedIn"
+                ],
+                "type": "object"
+            },
+            "RegistrationMode": {
+                "enum": [
+                    "invite",
+                    "open",
+                    "closed"
+                ],
+                "type": "string"
+            },
+            "ResetPasswordRequest": {
+                "properties": {
+                    "newPassword": {
+                        "type": "string"
+                    },
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "token",
+                    "newPassword"
+                ],
+                "type": "object"
+            },
             "ResolveNudgeRequest": {
                 "properties": {
                     "actualSaved": {
@@ -1875,6 +2005,9 @@
             },
             "UserDTO": {
                 "properties": {
+                    "emailVerified": {
+                        "type": "boolean"
+                    },
                     "id": {
                         "type": "string"
                     },
@@ -1884,7 +2017,8 @@
                 },
                 "required": [
                     "id",
-                    "username"
+                    "username",
+                    "emailVerified"
                 ],
                 "type": "object"
             },
@@ -1946,6 +2080,17 @@
                     "valuedAt"
                 ],
                 "type": "object"
+            },
+            "VerifyEmailRequest": {
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "token"
+                ],
+                "type": "object"
             }
         },
         "securitySchemes": {
@@ -1964,6 +2109,104 @@
     },
     "openapi": "3.0.0",
     "paths": {
+        "/api/account": {
+            "delete": {
+                "operationId": "deleteAccount",
+                "parameters": [
+                    {
+                        "in": "header",
+                        "name": "X-Delete-Confirmation",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogoutResponse"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Set-Cookie": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid `X-Delete-Confirmation`"
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "summary": "Permanently delete the signed-in user's account and all associated data (requires X-Delete-Confirmation header)"
+            }
+        },
+        "/api/account/delete-confirmation": {
+            "post": {
+                "operationId": "requestDeleteConfirmation",
+                "requestBody": {
+                    "content": {
+                        "application/json;charset=utf-8": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeleteConfirmationRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DeleteConfirmationResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Invalid `body`"
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "summary": "Verify password and issue a short-lived single-use token to confirm account deletion"
+            }
+        },
         "/api/assets": {
             "get": {
                 "operationId": "listAssets",
@@ -2601,6 +2844,126 @@
                 "summary": "Replace a valuation's value, date and note (403 without a current investor profile)"
             }
         },
+        "/api/auth/change-password": {
+            "post": {
+                "operationId": "changePassword",
+                "requestBody": {
+                    "content": {
+                        "application/json;charset=utf-8": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangePasswordRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogoutResponse"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Set-Cookie": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid `body`"
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "summary": "Change the signed-in user's password and revoke all active sessions"
+            }
+        },
+        "/api/auth/config": {
+            "get": {
+                "operationId": "authConfig",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuthConfigDTO"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "summary": "Public auth capabilities (registration mode and email verification requirement)"
+            }
+        },
+        "/api/auth/forgot-password": {
+            "post": {
+                "operationId": "forgotPassword",
+                "requestBody": {
+                    "content": {
+                        "application/json;charset=utf-8": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ForgotPasswordRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogoutResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Invalid `body`"
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "summary": "Request a single-use password reset email (always returns ok)"
+            }
+        },
         "/api/auth/login": {
             "post": {
                 "operationId": "login",
@@ -2693,7 +3056,47 @@
                         "description": "Error response (any 4xx/5xx status)"
                     }
                 },
-                "summary": "End the session and clear the cookie"
+                "summary": "End the current session and clear the cookie"
+            }
+        },
+        "/api/auth/logout-all": {
+            "post": {
+                "operationId": "logoutAll",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogoutResponse"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Set-Cookie": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "summary": "Sign out everywhere by revoking every active session for the signed-in user"
             }
         },
         "/api/auth/me": {
@@ -2727,6 +3130,166 @@
                     }
                 ],
                 "summary": "The signed-in user"
+            }
+        },
+        "/api/auth/register": {
+            "post": {
+                "operationId": "register",
+                "requestBody": {
+                    "content": {
+                        "application/json;charset=utf-8": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RegisterRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RegisterResponse"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Set-Cookie": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid `body`"
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "summary": "Self-service account registration (invite-gated or open depending on server config)"
+            }
+        },
+        "/api/auth/resend-verification": {
+            "post": {
+                "operationId": "resendVerification",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogoutResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "summary": "Resend the email verification link for the signed-in user"
+            }
+        },
+        "/api/auth/reset-password": {
+            "post": {
+                "operationId": "resetPassword",
+                "requestBody": {
+                    "content": {
+                        "application/json;charset=utf-8": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResetPasswordRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogoutResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Invalid `body`"
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "summary": "Reset password using a single-use token and revoke all existing sessions"
+            }
+        },
+        "/api/auth/verify-email": {
+            "post": {
+                "operationId": "verifyEmail",
+                "requestBody": {
+                    "content": {
+                        "application/json;charset=utf-8": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VerifyEmailRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json;charset=utf-8": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LogoutResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "description": "Invalid `body`"
+                    },
+                    "default": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        },
+                        "description": "Error response (any 4xx/5xx status)"
+                    }
+                },
+                "summary": "Verify an email address using a single-use verification token"
             }
         },
         "/api/equities/analyze/batch/default": {
@@ -3179,7 +3742,7 @@
                         "sessionCookie": []
                     }
                 ],
-                "summary": "Sample exchange rates re-based to ?base= (default USD)"
+                "summary": "Live exchange rates re-based to ?base= (default USD), cached with offline fallback"
             }
         },
         "/api/health": {

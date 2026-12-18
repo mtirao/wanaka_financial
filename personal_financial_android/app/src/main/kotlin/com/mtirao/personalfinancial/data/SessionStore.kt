@@ -7,6 +7,8 @@ import com.mtirao.personalfinancial.core.model.InvestorProfileStanding
 import com.mtirao.personalfinancial.core.model.LoginCredentials
 import com.mtirao.personalfinancial.core.model.Preferences
 import com.mtirao.personalfinancial.core.model.Profile
+import com.mtirao.personalfinancial.core.model.RegisterInput
+import com.mtirao.personalfinancial.core.model.RegisterResult
 import com.mtirao.personalfinancial.core.model.User
 import com.mtirao.personalfinancial.core.network.ApiError
 import com.mtirao.personalfinancial.core.network.BffApi
@@ -129,6 +131,27 @@ class SessionStore(
         signedIn(user)
     }
 
+    suspend fun register(input: RegisterInput): RegisterResult {
+        val result = api.register(input)
+        if (result.signedIn) {
+            resetUserData()
+            _state.update { it.copy(notice = null) }
+            signedIn(result.user)
+        }
+        return result
+    }
+
+    suspend fun resendVerification() {
+        run { it.resendVerification() }
+    }
+
+    suspend fun changePassword(currentPassword: String, newPassword: String) {
+        run { it.changePassword(currentPassword, newPassword) }
+        signOutLocally(
+            notice = "Password updated and all sessions were signed out. Please sign in with your new password.",
+        )
+    }
+
     private suspend fun signedIn(user: User) {
         preferencesStore.setCachedUser(user)
         _state.update {
@@ -144,6 +167,20 @@ class SessionStore(
     suspend fun logout() {
         runCatching { api.logout() }
         signOutLocally()
+    }
+
+    suspend fun logoutAll() {
+        run { it.logoutAll() }
+        signOutLocally(notice = "You have been signed out from all devices.")
+    }
+
+    suspend fun deleteAccount(password: String) {
+        run { it.deleteAccount(password) }
+        signOutLocally(notice = "Your account and all associated data have been permanently deleted.")
+    }
+
+    fun setNotice(message: String?) {
+        _state.update { it.copy(notice = message) }
     }
 
     suspend fun signOutLocally(notice: String? = null) {

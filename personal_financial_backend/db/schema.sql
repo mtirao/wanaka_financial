@@ -3,11 +3,12 @@
 -- Every user-owned row references users (id); deleting a user deletes their data.
 
 CREATE TABLE IF NOT EXISTS users (
-    id             text        PRIMARY KEY,
-    username       text        NOT NULL CHECK (length(username) BETWEEN 1 AND 120),
-    password_hash  text        NOT NULL,              -- bcrypt ($2a$/$2b$)
-    status         text        NOT NULL DEFAULT 'enabled' CHECK (status IN ('enabled', 'disabled')),
-    created_at     timestamptz NOT NULL
+    id                text        PRIMARY KEY,
+    username          text        NOT NULL CHECK (length(username) BETWEEN 1 AND 120),
+    password_hash     text        NOT NULL,              -- bcrypt ($2a$/$2b$)
+    status            text        NOT NULL DEFAULT 'enabled' CHECK (status IN ('enabled', 'disabled')),
+    email_verified_at timestamptz,
+    created_at        timestamptz NOT NULL
 );
 -- Sign-in is case-insensitive on the username (an email or a plain name).
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_key ON users (lower(username));
@@ -229,3 +230,37 @@ CREATE TABLE IF NOT EXISTS nudges_log (
 );
 CREATE INDEX IF NOT EXISTS nudges_log_user_created_idx
     ON nudges_log (user_id, created_at DESC);
+
+-- Beta invite codes for invite-gated self-service registration.
+CREATE TABLE IF NOT EXISTS invite_codes (
+    code        text        PRIMARY KEY CHECK (length(code) BETWEEN 4 AND 64),
+    max_uses    integer     NOT NULL DEFAULT 1 CHECK (max_uses >= 1),
+    uses_count  integer     NOT NULL DEFAULT 0 CHECK (uses_count >= 0 AND uses_count <= max_uses),
+    expires_at  timestamptz,
+    revoked_at  timestamptz,
+    note        text,
+    created_by  text        REFERENCES users (id) ON DELETE SET NULL,
+    created_at  timestamptz NOT NULL
+);
+
+-- Short-lived, single-use SHA-256 hashed tokens for email verification, password reset,
+-- and password-confirmed account deletion.
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    token_hash  text        PRIMARY KEY,
+    user_id     text        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    purpose     text        NOT NULL CHECK (purpose IN ('email_verification', 'password_reset', 'delete_account')),
+    expires_at  timestamptz NOT NULL,
+    used_at     timestamptz,
+    created_at  timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS auth_tokens_user_purpose_idx ON auth_tokens (user_id, purpose);
+CREATE INDEX IF NOT EXISTS auth_tokens_expires_at_idx ON auth_tokens (expires_at);
+
+-- Daily USD-anchored FX rate snapshots for historical net-worth conversion and offline resilience.
+CREATE TABLE IF NOT EXISTS fx_rate_snapshots (
+    as_of       date        NOT NULL,
+    source      text        NOT NULL,
+    rates       jsonb       NOT NULL,
+    fetched_at  timestamptz NOT NULL,
+    CONSTRAINT fx_rate_snapshots_pkey PRIMARY KEY (as_of)
+);

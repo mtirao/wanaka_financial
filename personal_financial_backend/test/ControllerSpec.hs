@@ -1,5 +1,6 @@
 module ControllerSpec (spec) where
 
+import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes)
 import qualified Data.Text as T
 import Data.Time (UTCTime (..), addUTCTime, fromGregorian)
@@ -11,7 +12,9 @@ import AuthController (meHandler)
 import AuthDTO (UserDTO (..), UserResponse (..))
 import ExpenseController (expenseChecks, fromRequest, toExpenseDTO)
 import ExpenseDTO
+import Fx (FxSnapshot (..))
 import FxDTO (FxRates (..))
+import FxService (defaultFxConfig, newStubFxEnv)
 import HoldingController
   ( createAssetChecks,
     moneyChecks,
@@ -44,16 +47,25 @@ spec = describe "Controller pure logic" $ do
 
   describe "AuthController.meHandler" $ do
     it "returns UserResponse built from CurrentUser" $ do
-      let cu = CurrentUser {userId = "u-42", username = "ada@example.com", tokenHash = "ignored"}
+      let cu = CurrentUser {userId = "u-42", username = "ada@example.com", emailVerified = True, tokenHash = "ignored"}
       res <- runHandler (meHandler cu)
-      res `shouldBe` Right (UserResponse UserDTO {key = "u-42", username = "ada@example.com"})
+      res `shouldBe` Right (UserResponse UserDTO {key = "u-42", username = "ada@example.com", emailVerified = True})
 
   describe "NetWorthController.fxRatesHandler" $ do
-    it "defaults base currency to USD when omitted and respects explicit base" $ do
-      rDefault <- runHandler (fxRatesHandler Nothing)
-      rEur <- runHandler (fxRatesHandler (Just "EUR"))
+    it "defaults base currency to USD when omitted, respects explicit base, and uses FxEnv" $ do
+      let snap =
+            FxSnapshot
+              { asOf = today,
+                source = "Test FX Provider",
+                perUsdRates = Map.fromList [("USD", 1.0), ("EUR", 0.8), ("ARS", 1200.0)]
+              }
+      fxEnv <- newStubFxEnv defaultFxConfig (pure (Right snap)) (pure t0)
+      rDefault <- runHandler (fxRatesHandler fxEnv Nothing)
+      rEur <- runHandler (fxRatesHandler fxEnv (Just "EUR"))
       fmap (.base) rDefault `shouldBe` Right "USD"
+      fmap (.source) rDefault `shouldBe` Right "Test FX Provider"
       fmap (.base) rEur `shouldBe` Right "EUR"
+      fmap (Map.lookup "USD" . (.rates)) rEur `shouldBe` Right (Just 1.25)
 
   describe "ProfileController" $ do
     let validProfile =

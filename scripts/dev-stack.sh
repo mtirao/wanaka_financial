@@ -194,10 +194,18 @@ start_one() {
 
   local log="$LOG_DIR/$s.log"
   printf '\n===== %s  start %s =====\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$label" >>"$log"
+  # Load local secret/email env vars for backend when scripts/env.local.sh exists (git-ignored).
+  local env_file="$PROJECT_ROOT/scripts/env.local.sh"
   # Job control (set -m) gives the background job its own process group, so stop can
   # take down the whole tree (npm → vite, stack → binary, mix → beam).
   set -m
-  (cd "$(svc "$s" dir)" && exec nohup $(svc "$s" run) >>"$log" 2>&1 </dev/null) &
+  (
+    if [ "$s" = "backend" ] && [ -f "$env_file" ]; then
+      # shellcheck disable=SC1090
+      . "$env_file"
+    fi
+    cd "$(svc "$s" dir)" && exec nohup $(svc "$s" run) >>"$log" 2>&1 </dev/null
+  ) &
   pid=$!
   set +m
   disown "$pid" 2>/dev/null

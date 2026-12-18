@@ -91,6 +91,26 @@ final class SessionStore {
         await signedIn(user)
     }
 
+    @discardableResult
+    func register(_ input: RegisterInput) async throws -> RegisterResult {
+        let result = try await api.register(input)
+        if result.signedIn {
+            resetUserData()
+            notice = nil
+            await signedIn(result.user)
+        }
+        return result
+    }
+
+    func resendVerification() async throws {
+        try await run { try await $0.resendVerification() }
+    }
+
+    func changePassword(currentPassword: String, newPassword: String) async throws {
+        try await run { try await $0.changePassword(currentPassword: currentPassword, newPassword: newPassword) }
+        signOutLocally(notice: "Password updated and all sessions were signed out. Please sign in with your new password.")
+    }
+
     private func signedIn(_ user: User) async {
         isOfflineSession = false
         SessionCache.user = user
@@ -103,6 +123,16 @@ final class SessionStore {
     func logout() async {
         try? await api.logout()
         signOutLocally()
+    }
+
+    func logoutAll() async throws {
+        try await run { try await $0.logoutAll() }
+        signOutLocally(notice: "You have been signed out from all devices.")
+    }
+
+    func deleteAccount(password: String) async throws {
+        try await run { try await $0.deleteAccount(password: password) }
+        signOutLocally(notice: "Your account and all associated data have been permanently deleted.")
     }
 
     /// Forget the user (a 401 from any call means the BFF session is gone).

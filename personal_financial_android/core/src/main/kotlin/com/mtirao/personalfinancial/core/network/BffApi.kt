@@ -3,12 +3,15 @@ package com.mtirao.personalfinancial.core.network
 import com.mtirao.personalfinancial.api.apis.DefaultApi
 import com.mtirao.personalfinancial.api.models.AssessmentRequest
 import com.mtirao.personalfinancial.api.models.AssetDTO
+import com.mtirao.personalfinancial.api.models.ChangePasswordRequest
 import com.mtirao.personalfinancial.api.models.CreateAssetRequest
 import com.mtirao.personalfinancial.api.models.CreateShoppingItemRequest
 import com.mtirao.personalfinancial.api.models.CreateShoppingListRequest
+import com.mtirao.personalfinancial.api.models.DeleteConfirmationRequest
 import com.mtirao.personalfinancial.api.models.EquityInsightDTO
 import com.mtirao.personalfinancial.api.models.ExpenseDTO
 import com.mtirao.personalfinancial.api.models.ExpenseRequest
+import com.mtirao.personalfinancial.api.models.ForgotPasswordRequest
 import com.mtirao.personalfinancial.api.models.InvestorProfileDTO
 import com.mtirao.personalfinancial.api.models.LoginRequest
 import com.mtirao.personalfinancial.api.models.NudgeDashboardDTO
@@ -20,6 +23,9 @@ import com.mtirao.personalfinancial.api.models.ProductDTO
 import com.mtirao.personalfinancial.api.models.ProductPriceComparisonDTO
 import com.mtirao.personalfinancial.api.models.ProductRequest
 import com.mtirao.personalfinancial.api.models.ProfileDTO
+import com.mtirao.personalfinancial.api.models.RegisterRequest
+import com.mtirao.personalfinancial.api.models.RegistrationMode as ApiRegistrationMode
+import com.mtirao.personalfinancial.api.models.ResetPasswordRequest
 import com.mtirao.personalfinancial.api.models.ResolveNudgeRequest
 import com.mtirao.personalfinancial.api.models.RiskClusterDTO
 import com.mtirao.personalfinancial.api.models.ShoppingListDetailDTO
@@ -35,11 +41,13 @@ import com.mtirao.personalfinancial.api.models.UpsertNudgeGoalRequest
 import com.mtirao.personalfinancial.api.models.UserDTO
 import com.mtirao.personalfinancial.api.models.ValuationDTO
 import com.mtirao.personalfinancial.api.models.ValuationRequest
+import com.mtirao.personalfinancial.api.models.VerifyEmailRequest
 import com.mtirao.personalfinancial.core.model.AllocationTarget
 import com.mtirao.personalfinancial.core.model.AssessmentInput
 import com.mtirao.personalfinancial.core.model.Asset
 import com.mtirao.personalfinancial.core.model.AssetCategory
 import com.mtirao.personalfinancial.core.model.AssetKind
+import com.mtirao.personalfinancial.core.model.AuthConfig
 import com.mtirao.personalfinancial.core.model.CategoryTotal
 import com.mtirao.personalfinancial.core.model.CreateAssetInput
 import com.mtirao.personalfinancial.core.model.CreateShoppingItemInput
@@ -74,6 +82,9 @@ import com.mtirao.personalfinancial.core.model.Product
 import com.mtirao.personalfinancial.core.model.ProductInput
 import com.mtirao.personalfinancial.core.model.ProductPriceComparison
 import com.mtirao.personalfinancial.core.model.Profile
+import com.mtirao.personalfinancial.core.model.RegisterInput
+import com.mtirao.personalfinancial.core.model.RegisterResult
+import com.mtirao.personalfinancial.core.model.RegistrationMode
 import com.mtirao.personalfinancial.core.model.ResolveNudgeInput
 import com.mtirao.personalfinancial.core.model.RiskCluster
 import com.mtirao.personalfinancial.core.model.RiskTier
@@ -149,8 +160,80 @@ class BffApi(val client: WanakaApiClient) : ExpenseSyncApi {
         }
     }
 
+    suspend fun authConfig(): AuthConfig {
+        val dto = client.call { it.authConfig() }
+        val mode = when (dto.registrationMode) {
+            ApiRegistrationMode.invite -> RegistrationMode.INVITE
+            ApiRegistrationMode.open -> RegistrationMode.OPEN
+            ApiRegistrationMode.closed -> RegistrationMode.CLOSED
+        }
+        return AuthConfig(
+            registrationMode = mode,
+            emailVerificationRequired = dto.emailVerificationRequired,
+        )
+    }
+
+    suspend fun register(input: RegisterInput): RegisterResult {
+        val trimmedInvite = input.inviteCode?.trim()?.ifEmpty { null }
+        val dto = client.call {
+            it.register(
+                RegisterRequest(
+                    email = input.email,
+                    password = input.password,
+                    inviteCode = trimmedInvite,
+                    rememberMe = input.rememberMe,
+                )
+            )
+        }
+        return RegisterResult(
+            user = dto.user.toDomain(),
+            emailVerificationRequired = dto.emailVerificationRequired,
+            signedIn = dto.signedIn,
+        )
+    }
+
+    suspend fun verifyEmail(token: String) {
+        client.call { it.verifyEmail(VerifyEmailRequest(token = token)) }
+    }
+
+    suspend fun resendVerification() {
+        client.call { it.resendVerification() }
+    }
+
+    suspend fun forgotPassword(email: String) {
+        client.call { it.forgotPassword(ForgotPasswordRequest(email = email)) }
+    }
+
+    suspend fun resetPassword(token: String, newPassword: String) {
+        client.call { it.resetPassword(ResetPasswordRequest(token = token, newPassword = newPassword)) }
+    }
+
+    suspend fun changePassword(currentPassword: String, newPassword: String) {
+        client.call {
+            it.changePassword(
+                ChangePasswordRequest(
+                    currentPassword = currentPassword,
+                    newPassword = newPassword,
+                )
+            )
+        }
+    }
+
     suspend fun logout() {
         client.call { it.logout() }
+    }
+
+    suspend fun logoutAll() {
+        client.call { it.logoutAll() }
+    }
+
+    suspend fun deleteAccount(password: String) {
+        val confirmation = client.call {
+            it.requestDeleteConfirmation(DeleteConfirmationRequest(password = password))
+        }
+        client.call {
+            it.deleteAccount(xDeleteConfirmation = confirmation.confirmationToken)
+        }
     }
 
     // MARK: Profile
@@ -385,6 +468,7 @@ private fun UserDTO.toDomain(): User {
         id = id,
         email = if (isEmail) username else "",
         name = handle.ifEmpty { "User" },
+        emailVerified = emailVerified,
     )
 }
 

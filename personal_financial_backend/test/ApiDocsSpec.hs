@@ -49,7 +49,7 @@ spec = describe "ApiDocs (OpenAPI 3 specification)" $ do
 
     it "assigns operationId, summary, and default ApiError response to every operation" $ do
       let allOps = concatMap pathOps (IOHM.elems (apiSpec ^. paths))
-      length allOps `shouldBe` 65
+      length allOps `shouldBe` 75
       mapM_
         ( \op -> do
             (op ^. operationId) `shouldSatisfy` isJust
@@ -62,9 +62,23 @@ spec = describe "ApiDocs (OpenAPI 3 specification)" $ do
       let hasSessionSec op =
             any (\(SecurityRequirement m) -> IOHM.member "sessionCookie" m) (op ^. security)
           opsAt p = maybe [] pathOps (IOHM.lookup p (apiSpec ^. paths))
-          publicPaths = ["/api/health", "/api/auth/login", "/api/auth/logout"]
+          publicPaths =
+            [ "/api/health",
+              "/api/auth/config",
+              "/api/auth/login",
+              "/api/auth/register",
+              "/api/auth/verify-email",
+              "/api/auth/forgot-password",
+              "/api/auth/reset-password",
+              "/api/auth/logout"
+            ]
           protectedPaths =
             [ "/api/auth/me",
+              "/api/auth/resend-verification",
+              "/api/auth/change-password",
+              "/api/auth/logout-all",
+              "/api/account/delete-confirmation",
+              "/api/account",
               "/api/profile",
               "/api/assets",
               "/api/assets/{id}",
@@ -117,8 +131,11 @@ spec = describe "ApiDocs (OpenAPI 3 specification)" $ do
       case IOHM.lookup "errorDetails" (errSchema ^. properties) of
         Just (Inline s) -> (s ^. nullable) `shouldBe` Just True
         _ -> expectationFailure "expected inline errorDetails schema"
-      validateToJSON (UserDTO "u1" "alice") `shouldBe` []
-      validateToJSON (UserResponse (UserDTO "u1" "alice")) `shouldBe` []
+      validateToJSON (UserDTO "u1" "alice" True) `shouldBe` []
+      validateToJSON (UserResponse (UserDTO "u1" "alice" True)) `shouldBe` []
+      validateToJSON (AuthConfigDTO RegInvite False) `shouldBe` []
+      validateToJSON (RegisterResponse (UserDTO "u1" "alice@example.com" False) False True) `shouldBe` []
+      validateToJSON (DeleteConfirmationResponse "tok-123" ts) `shouldBe` []
       validateToJSON (LogoutResponse True) `shouldBe` []
 
     it "validates ProfileDTO and Preferences" $ do

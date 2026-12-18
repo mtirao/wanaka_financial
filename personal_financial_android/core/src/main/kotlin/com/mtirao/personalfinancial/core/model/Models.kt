@@ -54,12 +54,39 @@ fun Double.toApiDecimal(): BigDecimal = BigDecimal(this.toString())
 /** Numeric equality helper for [BigDecimal] (ignores scale differences like 10.0 vs 10.00). */
 fun BigDecimal.numericEquals(other: BigDecimal): Boolean = compareTo(other) == 0
 
-/** The signed-in user as the app knows it (mapped from the backend's `{ id, username }`). */
+/** The signed-in user as the app knows it (mapped from the backend's `{ id, username, emailVerified }`). */
 @Serializable
 data class User(
     val id: String,
     val email: String,
     val name: String,
+    val emailVerified: Boolean = true,
+)
+
+@Serializable
+enum class RegistrationMode {
+    INVITE,
+    OPEN,
+    CLOSED,
+}
+
+@Serializable
+data class AuthConfig(
+    val registrationMode: RegistrationMode,
+    val emailVerificationRequired: Boolean,
+)
+
+data class RegisterInput(
+    val email: String,
+    val password: String,
+    val inviteCode: String? = null,
+    val rememberMe: Boolean = true,
+)
+
+data class RegisterResult(
+    val user: User,
+    val emailVerificationRequired: Boolean,
+    val signedIn: Boolean,
 )
 
 @Serializable

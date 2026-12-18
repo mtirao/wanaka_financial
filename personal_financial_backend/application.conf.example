@@ -24,6 +24,18 @@ session {
   secure_cookie = false  # SESSION_SECURE_COOKIE overrides (true in production / HTTPS)
 }
 
+auth {
+  registration_mode = "invite"        # AUTH_REGISTRATION_MODE overrides: invite | open | closed
+  require_email_verification = false  # AUTH_REQUIRE_EMAIL_VERIFICATION overrides (true for public launch)
+}
+
+email {
+  provider = "log"                    # EMAIL_PROVIDER overrides: log | resend | postmark
+  from = "Wanaka Personal Financial <no-reply@localhost>"  # EMAIL_FROM overrides
+  api_key_env = "RESEND_API_KEY"      # EMAIL_API_KEY_ENV overrides (use POSTMARK_SERVER_TOKEN for postmark)
+  app_base_url = "http://localhost:5173"                   # APP_BASE_URL overrides (links in emails)
+}
+
 equity {
   period = "6mo"                    # EQUITY_FETCH_PERIOD overrides (use "1y" for SMA-200)
   interval = "1d"                   # EQUITY_FETCH_INTERVAL overrides
@@ -32,4 +44,14 @@ equity {
   ai_enabled = true                 # EQUITY_AI_ENABLED overrides
   ai_model = "claude-sonnet-5-5"    # EQUITY_AI_MODEL overrides
   ai_api_key_env = "ANTHROPIC_API_KEY"  # EQUITY_AI_API_KEY_ENV overrides
+}
+
+fx {
+  provider = "auto"                 # FX_PROVIDER overrides: auto | exchangerate-api | currency-api | frankfurter | custom | static
+  # provider_url = ""               # FX_PROVIDER_URL overrides (optional custom endpoint returning USD-based JSON rates)
+  cache_ttl_seconds = 3600          # FX_CACHE_TTL_SECONDS overrides (default 1 hour)
+  retry_backoff_seconds = 60        # FX_RETRY_BACKOFF_SECONDS overrides (backoff after upstream error)
+  timeout_seconds = 8               # FX_TIMEOUT_SECONDS overrides
+  historical_backfill = true        # FX_HISTORICAL_BACKFILL overrides (backfill missing past dates on demand)
+  max_backfill_per_request = 10     # FX_MAX_BACKFILL_PER_REQUEST overrides
 }

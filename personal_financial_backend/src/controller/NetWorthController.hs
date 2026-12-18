@@ -4,28 +4,31 @@ module NetWorthController (fxRatesHandler, netWorthHandler) where
 import Control.Monad.IO.Class (liftIO)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time (getCurrentTime, utctDay)
 import Hasql.Pool (Pool)
 import Servant (Handler)
 
 import DbRun (runDb)
 import ExpenseRepo (listExpenses)
-import Fx (ratesFor)
 import FxDTO (FxRates)
+import FxService (FxEnv, getFxHistory, getFxRates)
 import HoldingRepo (listAssets, listValuationsOfUser)
-import NetWorth (summarize)
+import NetWorth (summarizeWithHistory)
 import NetWorthDTO (NetWorthSummary)
+import Tables (Expense (..), Valuation (..))
 
 -- | @?base=@ defaults to USD.
-fxRatesHandler :: Maybe Text -> Handler FxRates
-fxRatesHandler base = ratesFor (fromMaybe "USD" base) . utctDay <$> liftIO getCurrentTime
+fxRatesHandler :: FxEnv -> Maybe Text -> Handler FxRates
+fxRatesHandler fxEnv base = liftIO (getFxRates fxEnv (fromMaybe "USD" base))
 
 -- | @?currency=@ defaults to USD.
-netWorthHandler :: Pool -> Text -> Maybe Text -> Handler NetWorthSummary
-netWorthHandler pool owner mCurrency = do
+-- Uses persisted daily FX snapshots (with bounded historical backfill) so each
+-- historical point converts using the closest rate on or before its date.
+netWorthHandler :: FxEnv -> Pool -> Text -> Maybe Text -> Handler NetWorthSummary
+netWorthHandler fxEnv pool owner mCurrency = do
   let currency = fromMaybe "USD" mCurrency
-  today <- utctDay <$> liftIO getCurrentTime
   assets <- runDb "ASSET" (listAssets owner Nothing pool)
   valuations <- runDb "VALUATION" (listValuationsOfUser owner pool)
   expenses <- runDb "EXPENSE" (listExpenses owner Nothing Nothing pool)
-  pure (summarize currency (ratesFor currency today) assets valuations expenses)
+  let dates = map (.valuedAt) valuations ++ map (.date) expenses
+  fxHistory <- liftIO (getFxHistory fxEnv currency dates)
+  pure (summarizeWithHistory currency fxHistory assets valuations expenses)

@@ -198,6 +198,29 @@ extension Components {
                 case updatedAt
             }
         }
+        /// - Remark: Generated from `#/components/schemas/AuthConfigDTO`.
+        public struct AuthConfigDTO: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AuthConfigDTO/emailVerificationRequired`.
+            public var emailVerificationRequired: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AuthConfigDTO/registrationMode`.
+            public var registrationMode: Components.Schemas.RegistrationMode
+            /// Creates a new `AuthConfigDTO`.
+            ///
+            /// - Parameters:
+            ///   - emailVerificationRequired:
+            ///   - registrationMode:
+            public init(
+                emailVerificationRequired: Swift.Bool,
+                registrationMode: Components.Schemas.RegistrationMode
+            ) {
+                self.emailVerificationRequired = emailVerificationRequired
+                self.registrationMode = registrationMode
+            }
+            public enum CodingKeys: String, CodingKey {
+                case emailVerificationRequired
+                case registrationMode
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/CategoryTotal`.
         public struct CategoryTotal: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/CategoryTotal/category`.
@@ -231,6 +254,29 @@ extension Components {
                 case count
                 case kind
                 case value
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest`.
+        public struct ChangePasswordRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest/currentPassword`.
+            public var currentPassword: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ChangePasswordRequest/newPassword`.
+            public var newPassword: Swift.String
+            /// Creates a new `ChangePasswordRequest`.
+            ///
+            /// - Parameters:
+            ///   - currentPassword:
+            ///   - newPassword:
+            public init(
+                currentPassword: Swift.String,
+                newPassword: Swift.String
+            ) {
+                self.currentPassword = currentPassword
+                self.newPassword = newPassword
+            }
+            public enum CodingKeys: String, CodingKey {
+                case currentPassword
+                case newPassword
             }
         }
         /// - Remark: Generated from `#/components/schemas/CreateAssetRequest`.
@@ -400,6 +446,44 @@ extension Components {
         }
         /// - Remark: Generated from `#/components/schemas/Day`.
         public typealias Day = Swift.String
+        /// - Remark: Generated from `#/components/schemas/DeleteConfirmationRequest`.
+        public struct DeleteConfirmationRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DeleteConfirmationRequest/password`.
+            public var password: Swift.String
+            /// Creates a new `DeleteConfirmationRequest`.
+            ///
+            /// - Parameters:
+            ///   - password:
+            public init(password: Swift.String) {
+                self.password = password
+            }
+            public enum CodingKeys: String, CodingKey {
+                case password
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/DeleteConfirmationResponse`.
+        public struct DeleteConfirmationResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/DeleteConfirmationResponse/confirmationToken`.
+            public var confirmationToken: Swift.String
+            /// - Remark: Generated from `#/components/schemas/DeleteConfirmationResponse/expiresAt`.
+            public var expiresAt: Components.Schemas.UTCTime
+            /// Creates a new `DeleteConfirmationResponse`.
+            ///
+            /// - Parameters:
+            ///   - confirmationToken:
+            ///   - expiresAt:
+            public init(
+                confirmationToken: Swift.String,
+                expiresAt: Components.Schemas.UTCTime
+            ) {
+                self.confirmationToken = confirmationToken
+                self.expiresAt = expiresAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case confirmationToken
+                case expiresAt
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/EquityIndicatorsDTO`.
         public struct EquityIndicatorsDTO: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/EquityIndicatorsDTO/bbLower`.
@@ -717,6 +801,21 @@ extension Components {
                 case investableAmount
                 case monthlyContribution
                 case timeHorizonYears
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ForgotPasswordRequest`.
+        public struct ForgotPasswordRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ForgotPasswordRequest/email`.
+            public var email: Swift.String
+            /// Creates a new `ForgotPasswordRequest`.
+            ///
+            /// - Parameters:
+            ///   - email:
+            public init(email: Swift.String) {
+                self.email = email
+            }
+            public enum CodingKeys: String, CodingKey {
+                case email
             }
         }
         /// - Remark: Generated from `#/components/schemas/FxInfo`.
@@ -2017,6 +2116,99 @@ extension Components {
                 case phone
             }
         }
+        /// - Remark: Generated from `#/components/schemas/RegisterRequest`.
+        public struct RegisterRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RegisterRequest/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RegisterRequest/inviteCode`.
+            public var inviteCode: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RegisterRequest/password`.
+            public var password: Swift.String
+            /// - Remark: Generated from `#/components/schemas/RegisterRequest/rememberMe`.
+            public var rememberMe: Swift.Bool?
+            /// Creates a new `RegisterRequest`.
+            ///
+            /// - Parameters:
+            ///   - email:
+            ///   - inviteCode:
+            ///   - password:
+            ///   - rememberMe:
+            public init(
+                email: Swift.String,
+                inviteCode: Swift.String? = nil,
+                password: Swift.String,
+                rememberMe: Swift.Bool? = nil
+            ) {
+                self.email = email
+                self.inviteCode = inviteCode
+                self.password = password
+                self.rememberMe = rememberMe
+            }
+            public enum CodingKeys: String, CodingKey {
+                case email
+                case inviteCode
+                case password
+                case rememberMe
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RegisterResponse`.
+        public struct RegisterResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RegisterResponse/emailVerificationRequired`.
+            public var emailVerificationRequired: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/RegisterResponse/signedIn`.
+            public var signedIn: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/RegisterResponse/user`.
+            public var user: Components.Schemas.UserDTO
+            /// Creates a new `RegisterResponse`.
+            ///
+            /// - Parameters:
+            ///   - emailVerificationRequired:
+            ///   - signedIn:
+            ///   - user:
+            public init(
+                emailVerificationRequired: Swift.Bool,
+                signedIn: Swift.Bool,
+                user: Components.Schemas.UserDTO
+            ) {
+                self.emailVerificationRequired = emailVerificationRequired
+                self.signedIn = signedIn
+                self.user = user
+            }
+            public enum CodingKeys: String, CodingKey {
+                case emailVerificationRequired
+                case signedIn
+                case user
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RegistrationMode`.
+        @frozen public enum RegistrationMode: String, Codable, Hashable, Sendable, CaseIterable {
+            case invite = "invite"
+            case open = "open"
+            case closed = "closed"
+        }
+        /// - Remark: Generated from `#/components/schemas/ResetPasswordRequest`.
+        public struct ResetPasswordRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ResetPasswordRequest/newPassword`.
+            public var newPassword: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ResetPasswordRequest/token`.
+            public var token: Swift.String
+            /// Creates a new `ResetPasswordRequest`.
+            ///
+            /// - Parameters:
+            ///   - newPassword:
+            ///   - token:
+            public init(
+                newPassword: Swift.String,
+                token: Swift.String
+            ) {
+                self.newPassword = newPassword
+                self.token = token
+            }
+            public enum CodingKeys: String, CodingKey {
+                case newPassword
+                case token
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/ResolveNudgeRequest`.
         public struct ResolveNudgeRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ResolveNudgeRequest/actualSaved`.
@@ -2767,6 +2959,8 @@ extension Components {
         }
         /// - Remark: Generated from `#/components/schemas/UserDTO`.
         public struct UserDTO: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UserDTO/emailVerified`.
+            public var emailVerified: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/UserDTO/id`.
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/UserDTO/username`.
@@ -2774,16 +2968,20 @@ extension Components {
             /// Creates a new `UserDTO`.
             ///
             /// - Parameters:
+            ///   - emailVerified:
             ///   - id:
             ///   - username:
             public init(
+                emailVerified: Swift.Bool,
                 id: Swift.String,
                 username: Swift.String
             ) {
+                self.emailVerified = emailVerified
                 self.id = id
                 self.username = username
             }
             public enum CodingKeys: String, CodingKey {
+                case emailVerified
                 case id
                 case username
             }
@@ -2877,6 +3075,21 @@ extension Components {
                 case note
                 case value
                 case valuedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/VerifyEmailRequest`.
+        public struct VerifyEmailRequest: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/VerifyEmailRequest/token`.
+            public var token: Swift.String
+            /// Creates a new `VerifyEmailRequest`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            public init(token: Swift.String) {
+                self.token = token
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
             }
         }
     }

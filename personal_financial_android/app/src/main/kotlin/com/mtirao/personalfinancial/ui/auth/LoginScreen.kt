@@ -31,7 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +52,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.mtirao.personalfinancial.core.model.AuthConfig
 import com.mtirao.personalfinancial.core.model.LoginCredentials
+import com.mtirao.personalfinancial.core.model.RegistrationMode
 import com.mtirao.personalfinancial.core.network.ApiError
 import com.mtirao.personalfinancial.data.SessionStore
 import com.mtirao.personalfinancial.ui.components.BrandButton
@@ -75,6 +79,13 @@ fun LoginScreen(sessionStore: SessionStore) {
     var submitError by remember { mutableStateOf<String?>(null) }
     var isSigningIn by remember { mutableStateOf(false) }
     var editingServer by remember { mutableStateOf(false) }
+    var showingRegister by remember { mutableStateOf(false) }
+    var showingForgotPassword by remember { mutableStateOf(false) }
+    var authConfig by remember { mutableStateOf<AuthConfig?>(null) }
+
+    LaunchedEffect(sessionState.serverUrl) {
+        authConfig = runCatching { sessionStore.api.authConfig() }.getOrNull()
+    }
 
     fun attemptSignIn() {
         val trimmed = username.trim()
@@ -223,6 +234,21 @@ fun LoginScreen(sessionStore: SessionStore) {
                     Text("Keep me signed in", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = rememberMe, onCheckedChange = { rememberMe = it })
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { showingForgotPassword = true }) {
+                        Text("Forgot password?")
+                    }
+                    if ((authConfig?.registrationMode ?: RegistrationMode.INVITE) != RegistrationMode.CLOSED) {
+                        TextButton(onClick = { showingRegister = true }) {
+                            Text("Create account")
+                        }
+                    }
+                }
             }
 
             BrandButton(
@@ -288,6 +314,21 @@ fun LoginScreen(sessionStore: SessionStore) {
                 scope.launch { sessionStore.setServerUrl(newUrl) }
             },
             onDismiss = { editingServer = false },
+        )
+    }
+
+    if (showingRegister) {
+        RegisterSheet(
+            mode = authConfig?.registrationMode ?: RegistrationMode.INVITE,
+            sessionStore = sessionStore,
+            onDismiss = { showingRegister = false },
+        )
+    }
+
+    if (showingForgotPassword) {
+        ForgotPasswordSheet(
+            sessionStore = sessionStore,
+            onDismiss = { showingForgotPassword = false },
         )
     }
 }

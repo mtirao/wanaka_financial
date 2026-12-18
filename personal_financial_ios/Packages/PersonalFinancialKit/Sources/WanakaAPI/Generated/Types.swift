@@ -9,6 +9,16 @@
 public import Foundation
 /// A type that performs HTTP operations defined by the OpenAPI document.
 public protocol APIProtocol: Sendable {
+    /// Permanently delete the signed-in user's account and all associated data (requires X-Delete-Confirmation header)
+    ///
+    /// - Remark: HTTP `DELETE /account`.
+    /// - Remark: Generated from `#/paths//account/delete(deleteAccount)`.
+    func deleteAccount(_ input: Operations.DeleteAccount.Input) async throws -> Operations.DeleteAccount.Output
+    /// Verify password and issue a short-lived single-use token to confirm account deletion
+    ///
+    /// - Remark: HTTP `POST /account/delete-confirmation`.
+    /// - Remark: Generated from `#/paths//account/delete-confirmation/post(requestDeleteConfirmation)`.
+    func requestDeleteConfirmation(_ input: Operations.RequestDeleteConfirmation.Input) async throws -> Operations.RequestDeleteConfirmation.Output
     /// List the user's assets and debts (optionally ?kind=asset|liability)
     ///
     /// - Remark: HTTP `GET /assets`.
@@ -69,21 +79,61 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /assets/{id}/valuations/{valuationId}`.
     /// - Remark: Generated from `#/paths//assets/{id}/valuations/{valuationId}/delete(deleteValuation)`.
     func deleteValuation(_ input: Operations.DeleteValuation.Input) async throws -> Operations.DeleteValuation.Output
+    /// Change the signed-in user's password and revoke all active sessions
+    ///
+    /// - Remark: HTTP `POST /auth/change-password`.
+    /// - Remark: Generated from `#/paths//auth/change-password/post(changePassword)`.
+    func changePassword(_ input: Operations.ChangePassword.Input) async throws -> Operations.ChangePassword.Output
+    /// Public auth capabilities (registration mode and email verification requirement)
+    ///
+    /// - Remark: HTTP `GET /auth/config`.
+    /// - Remark: Generated from `#/paths//auth/config/get(authConfig)`.
+    func authConfig(_ input: Operations.AuthConfig.Input) async throws -> Operations.AuthConfig.Output
+    /// Request a single-use password reset email (always returns ok)
+    ///
+    /// - Remark: HTTP `POST /auth/forgot-password`.
+    /// - Remark: Generated from `#/paths//auth/forgot-password/post(forgotPassword)`.
+    func forgotPassword(_ input: Operations.ForgotPassword.Input) async throws -> Operations.ForgotPassword.Output
     /// Sign in with username (or email) and password; sets the session cookie
     ///
     /// - Remark: HTTP `POST /auth/login`.
     /// - Remark: Generated from `#/paths//auth/login/post(login)`.
     func login(_ input: Operations.Login.Input) async throws -> Operations.Login.Output
-    /// End the session and clear the cookie
+    /// End the current session and clear the cookie
     ///
     /// - Remark: HTTP `POST /auth/logout`.
     /// - Remark: Generated from `#/paths//auth/logout/post(logout)`.
     func logout(_ input: Operations.Logout.Input) async throws -> Operations.Logout.Output
+    /// Sign out everywhere by revoking every active session for the signed-in user
+    ///
+    /// - Remark: HTTP `POST /auth/logout-all`.
+    /// - Remark: Generated from `#/paths//auth/logout-all/post(logoutAll)`.
+    func logoutAll(_ input: Operations.LogoutAll.Input) async throws -> Operations.LogoutAll.Output
     /// The signed-in user
     ///
     /// - Remark: HTTP `GET /auth/me`.
     /// - Remark: Generated from `#/paths//auth/me/get(me)`.
     func me(_ input: Operations.Me.Input) async throws -> Operations.Me.Output
+    /// Self-service account registration (invite-gated or open depending on server config)
+    ///
+    /// - Remark: HTTP `POST /auth/register`.
+    /// - Remark: Generated from `#/paths//auth/register/post(register)`.
+    func register(_ input: Operations.Register.Input) async throws -> Operations.Register.Output
+    /// Resend the email verification link for the signed-in user
+    ///
+    /// - Remark: HTTP `POST /auth/resend-verification`.
+    /// - Remark: Generated from `#/paths//auth/resend-verification/post(resendVerification)`.
+    func resendVerification(_ input: Operations.ResendVerification.Input) async throws -> Operations.ResendVerification.Output
+    /// Reset password using a single-use token and revoke all existing sessions
+    ///
+    /// - Remark: HTTP `POST /auth/reset-password`.
+    /// - Remark: Generated from `#/paths//auth/reset-password/post(resetPassword)`.
+    func resetPassword(_ input: Operations.ResetPassword.Input) async throws -> Operations.ResetPassword.Output
+    /// Verify an email address using a single-use verification token
+    ///
+    /// - Remark: HTTP `POST /auth/verify-email`.
+    /// - Remark: Generated from `#/paths//auth/verify-email/post(verifyEmail)`.
+    func verifyEmail(_ input: Operations.VerifyEmail.Input) async throws -> Operations.VerifyEmail.Output
     /// Analyze all tickers from the signed-in user's equity holdings (optional ?ai=true)
     ///
     /// - Remark: HTTP `GET /equities/analyze/batch/default`.
@@ -124,7 +174,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /expenses/{id}`.
     /// - Remark: Generated from `#/paths//expenses/{id}/delete(deleteExpense)`.
     func deleteExpense(_ input: Operations.DeleteExpense.Input) async throws -> Operations.DeleteExpense.Output
-    /// Sample exchange rates re-based to ?base= (default USD)
+    /// Live exchange rates re-based to ?base= (default USD), cached with offline fallback
     ///
     /// - Remark: HTTP `GET /fx/rates`.
     /// - Remark: Generated from `#/paths//fx/rates/get(getFxRates)`.
@@ -338,6 +388,26 @@ public protocol APIProtocol: Sendable {
 
 /// Convenience overloads for operation inputs.
 extension APIProtocol {
+    /// Permanently delete the signed-in user's account and all associated data (requires X-Delete-Confirmation header)
+    ///
+    /// - Remark: HTTP `DELETE /account`.
+    /// - Remark: Generated from `#/paths//account/delete(deleteAccount)`.
+    public func deleteAccount(headers: Operations.DeleteAccount.Input.Headers = .init()) async throws -> Operations.DeleteAccount.Output {
+        try await deleteAccount(Operations.DeleteAccount.Input(headers: headers))
+    }
+    /// Verify password and issue a short-lived single-use token to confirm account deletion
+    ///
+    /// - Remark: HTTP `POST /account/delete-confirmation`.
+    /// - Remark: Generated from `#/paths//account/delete-confirmation/post(requestDeleteConfirmation)`.
+    public func requestDeleteConfirmation(
+        headers: Operations.RequestDeleteConfirmation.Input.Headers = .init(),
+        body: Operations.RequestDeleteConfirmation.Input.Body? = nil
+    ) async throws -> Operations.RequestDeleteConfirmation.Output {
+        try await requestDeleteConfirmation(Operations.RequestDeleteConfirmation.Input(
+            headers: headers,
+            body: body
+        ))
+    }
     /// List the user's assets and debts (optionally ?kind=asset|liability)
     ///
     /// - Remark: HTTP `GET /assets`.
@@ -504,6 +574,39 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Change the signed-in user's password and revoke all active sessions
+    ///
+    /// - Remark: HTTP `POST /auth/change-password`.
+    /// - Remark: Generated from `#/paths//auth/change-password/post(changePassword)`.
+    public func changePassword(
+        headers: Operations.ChangePassword.Input.Headers = .init(),
+        body: Operations.ChangePassword.Input.Body? = nil
+    ) async throws -> Operations.ChangePassword.Output {
+        try await changePassword(Operations.ChangePassword.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Public auth capabilities (registration mode and email verification requirement)
+    ///
+    /// - Remark: HTTP `GET /auth/config`.
+    /// - Remark: Generated from `#/paths//auth/config/get(authConfig)`.
+    public func authConfig(headers: Operations.AuthConfig.Input.Headers = .init()) async throws -> Operations.AuthConfig.Output {
+        try await authConfig(Operations.AuthConfig.Input(headers: headers))
+    }
+    /// Request a single-use password reset email (always returns ok)
+    ///
+    /// - Remark: HTTP `POST /auth/forgot-password`.
+    /// - Remark: Generated from `#/paths//auth/forgot-password/post(forgotPassword)`.
+    public func forgotPassword(
+        headers: Operations.ForgotPassword.Input.Headers = .init(),
+        body: Operations.ForgotPassword.Input.Body? = nil
+    ) async throws -> Operations.ForgotPassword.Output {
+        try await forgotPassword(Operations.ForgotPassword.Input(
+            headers: headers,
+            body: body
+        ))
+    }
     /// Sign in with username (or email) and password; sets the session cookie
     ///
     /// - Remark: HTTP `POST /auth/login`.
@@ -517,12 +620,19 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// End the session and clear the cookie
+    /// End the current session and clear the cookie
     ///
     /// - Remark: HTTP `POST /auth/logout`.
     /// - Remark: Generated from `#/paths//auth/logout/post(logout)`.
     public func logout(headers: Operations.Logout.Input.Headers = .init()) async throws -> Operations.Logout.Output {
         try await logout(Operations.Logout.Input(headers: headers))
+    }
+    /// Sign out everywhere by revoking every active session for the signed-in user
+    ///
+    /// - Remark: HTTP `POST /auth/logout-all`.
+    /// - Remark: Generated from `#/paths//auth/logout-all/post(logoutAll)`.
+    public func logoutAll(headers: Operations.LogoutAll.Input.Headers = .init()) async throws -> Operations.LogoutAll.Output {
+        try await logoutAll(Operations.LogoutAll.Input(headers: headers))
     }
     /// The signed-in user
     ///
@@ -530,6 +640,52 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//auth/me/get(me)`.
     public func me(headers: Operations.Me.Input.Headers = .init()) async throws -> Operations.Me.Output {
         try await me(Operations.Me.Input(headers: headers))
+    }
+    /// Self-service account registration (invite-gated or open depending on server config)
+    ///
+    /// - Remark: HTTP `POST /auth/register`.
+    /// - Remark: Generated from `#/paths//auth/register/post(register)`.
+    public func register(
+        headers: Operations.Register.Input.Headers = .init(),
+        body: Operations.Register.Input.Body? = nil
+    ) async throws -> Operations.Register.Output {
+        try await register(Operations.Register.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Resend the email verification link for the signed-in user
+    ///
+    /// - Remark: HTTP `POST /auth/resend-verification`.
+    /// - Remark: Generated from `#/paths//auth/resend-verification/post(resendVerification)`.
+    public func resendVerification(headers: Operations.ResendVerification.Input.Headers = .init()) async throws -> Operations.ResendVerification.Output {
+        try await resendVerification(Operations.ResendVerification.Input(headers: headers))
+    }
+    /// Reset password using a single-use token and revoke all existing sessions
+    ///
+    /// - Remark: HTTP `POST /auth/reset-password`.
+    /// - Remark: Generated from `#/paths//auth/reset-password/post(resetPassword)`.
+    public func resetPassword(
+        headers: Operations.ResetPassword.Input.Headers = .init(),
+        body: Operations.ResetPassword.Input.Body? = nil
+    ) async throws -> Operations.ResetPassword.Output {
+        try await resetPassword(Operations.ResetPassword.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Verify an email address using a single-use verification token
+    ///
+    /// - Remark: HTTP `POST /auth/verify-email`.
+    /// - Remark: Generated from `#/paths//auth/verify-email/post(verifyEmail)`.
+    public func verifyEmail(
+        headers: Operations.VerifyEmail.Input.Headers = .init(),
+        body: Operations.VerifyEmail.Input.Body? = nil
+    ) async throws -> Operations.VerifyEmail.Output {
+        try await verifyEmail(Operations.VerifyEmail.Input(
+            headers: headers,
+            body: body
+        ))
     }
     /// Analyze all tickers from the signed-in user's equity holdings (optional ?ai=true)
     ///
@@ -641,7 +797,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Sample exchange rates re-based to ?base= (default USD)
+    /// Live exchange rates re-based to ?base= (default USD), cached with offline fallback
     ///
     /// - Remark: HTTP `GET /fx/rates`.
     /// - Remark: Generated from `#/paths//fx/rates/get(getFxRates)`.

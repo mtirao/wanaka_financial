@@ -9,10 +9,10 @@ import qualified Data.UUID as UUID
 import Rel8 (Result)
 import Test.Hspec
 
-import Fx (ratesFor, sampleSource)
+import Fx (FxSnapshot (..), buildFxHistory, lookupFxOn, ratesFor, sampleSource, toBaseOn)
 import FxDTO (FxRates (..))
 import HoldingDTO (HoldingKind (..))
-import NetWorth (summarize)
+import NetWorth (summarize, summarizeWithHistory)
 import NetWorthDTO
 import Tables (Asset (..), Expense (..), Valuation (..))
 
@@ -287,3 +287,57 @@ spec = describe "NetWorth.summarize" $ do
       `shouldBe` [ NetWorthPoint {date = d1, assets = 2002.5, liabilities = 0, expenses = 0, netWorth = 2002.5},
                    NetWorthPoint {date = d2, assets = 2455.0, liabilities = 0, expenses = 0, netWorth = 2455.0}
                  ]
+
+  describe "NetWorth.summarizeWithHistory (historical FX snapshots)" $ do
+    it "converts each historical point and expense using the closest snapshot on or before that date, while current totals use currentRates" $ do
+      let snapJan = FxSnapshot (fromGregorian 2026 1 1) "LiveFX" (Map.fromList [("USD", 1.0), ("EUR", 0.80)])
+          snapFeb = FxSnapshot (fromGregorian 2026 2 1) "LiveFX" (Map.fromList [("USD", 1.0), ("EUR", 1.00)])
+          snapNow = FxSnapshot today "LiveFX" (Map.fromList [("USD", 1.0), ("EUR", 0.50)])
+          fxHist = buildFxHistory "USD" snapNow [snapJan, snapFeb]
+
+          -- 100 EUR asset valued at d1 (Jan 10 -> uses Jan 1 rate 0.80 => $125)
+          -- and d2 (Feb 10 -> uses Feb 1 rate 1.00 => $100); current total uses today's rate 0.50 => $200.
+          eurAsset = mkAsset 1 "asset" "bank_account" "EUR" d1
+          vals =
+            [ mkVal 10 1 100 d1 0,
+              mkVal 11 1 100 d2 0
+            ]
+          -- 40 EUR expense on d1 (Jan 10 -> 0.80 => $50) and 20 EUR expense on d3 (Mar 10 -> closest <= Mar 10 is Feb 1 = 1.00 => $20)
+          exps =
+            [ mkExpense 20 40 "EUR" d1,
+              mkExpense 21 20 "EUR" d3
+            ]
+          s = summarizeWithHistory "USD" fxHist [eurAsset] vals exps
+
+      s.totalAssets `shouldBe` 200.0
+      s.totalExpenses `shouldBe` 70.0
+      s.netWorth `shouldBe` 130.0
+      s.byCategory `shouldBe` [CategoryTotal {kind = KindAsset, category = "bank_account", value = 200.0, count = 1}]
+      s.history
+        `shouldBe` [ NetWorthPoint {date = d1, assets = 125.0, liabilities = 0, expenses = 50.0, netWorth = 75.0},
+                     NetWorthPoint {date = d2, assets = 100.0, liabilities = 0, expenses = 50.0, netWorth = 50.0},
+                     NetWorthPoint {date = d3, assets = 100.0, liabilities = 0, expenses = 70.0, netWorth = 30.0}
+                   ]
+
+    it "falls back to earliest snapshot for pre-history dates and per-currency to currentRates if a historical snapshot omits a currency" $ do
+      let dEarly = fromGregorian 2025 6 1
+          snapOld = FxSnapshot d1 "ECB (Frankfurter)" (Map.fromList [("USD", 1.0), ("EUR", 0.80)]) -- no ARS
+          snapNow = FxSnapshot today "ExchangeRate-API" (Map.fromList [("USD", 1.0), ("EUR", 1.00), ("ARS", 1000.0)])
+          fxHist = buildFxHistory "USD" snapNow [snapOld]
+
+      (lookupFxOn fxHist dEarly).asOf `shouldBe` d1
+      toBaseOn fxHist d1 "EUR" `shouldBe` Just 1.25
+      toBaseOn fxHist d1 "ARS" `shouldBe` Just 0.001 -- falls back to currentRates for ARS
+
+      let eurAsset = mkAsset 1 "asset" "cash" "EUR" dEarly
+          arsAsset = mkAsset 2 "asset" "cash" "ARS" d1
+          vals =
+            [ mkVal 10 1 80 dEarly 0, -- uses earliest snapshot (EUR 0.80 => $100)
+              mkVal 11 2 50000 d1 0 -- ARS omitted on d1 snapshot -> falls back to currentRates (1000 => $50)
+            ]
+          s = summarizeWithHistory "USD" fxHist [eurAsset, arsAsset] vals []
+      s.missingRates `shouldBe` []
+      s.history
+        `shouldBe` [ NetWorthPoint {date = dEarly, assets = 100.0, liabilities = 0, expenses = 0, netWorth = 100.0},
+                     NetWorthPoint {date = d1, assets = 150.0, liabilities = 0, expenses = 0, netWorth = 150.0}
+                   ]

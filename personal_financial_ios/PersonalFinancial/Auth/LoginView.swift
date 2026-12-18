@@ -14,6 +14,9 @@ struct LoginView: View {
     @State private var error: String?
     @State private var isSigningIn = false
     @State private var editingServer = false
+    @State private var showingRegister = false
+    @State private var showingForgotPassword = false
+    @State private var authConfig: AuthConfig?
     @FocusState private var focus: Field?
 
     enum Field: Hashable { case username, password }
@@ -74,6 +77,22 @@ struct LoginView: View {
                     Toggle("Keep me signed in", isOn: $rememberMe)
                         .font(.subheadline)
                         .tint(.brand)
+
+                    HStack {
+                        Button("Forgot password?") {
+                            showingForgotPassword = true
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.brand)
+                        Spacer()
+                        if (authConfig?.registrationMode ?? .invite) != .closed {
+                            Button("Create account") {
+                                showingRegister = true
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.brand)
+                        }
+                    }
                 }
 
                 Button(action: signIn) {
@@ -105,6 +124,15 @@ struct LoginView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $editingServer) { ServerSettingsView() }
+        .sheet(isPresented: $showingRegister) {
+            RegisterSheet(mode: authConfig?.registrationMode ?? .invite)
+        }
+        .sheet(isPresented: $showingForgotPassword) {
+            ForgotPasswordSheet()
+        }
+        .task(id: session.serverURL) {
+            authConfig = try? await session.api.authConfig()
+        }
         .onAppear { if username.isEmpty { focus = .username } }
     }
 

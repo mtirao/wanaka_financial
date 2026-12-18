@@ -10,12 +10,17 @@ import kotlinx.serialization.Serializable
 import com.mtirao.personalfinancial.api.models.ApiError
 import com.mtirao.personalfinancial.api.models.AssessmentRequest
 import com.mtirao.personalfinancial.api.models.AssetDTO
+import com.mtirao.personalfinancial.api.models.AuthConfigDTO
+import com.mtirao.personalfinancial.api.models.ChangePasswordRequest
 import com.mtirao.personalfinancial.api.models.CreateAssetRequest
 import com.mtirao.personalfinancial.api.models.CreateShoppingItemRequest
 import com.mtirao.personalfinancial.api.models.CreateShoppingListRequest
+import com.mtirao.personalfinancial.api.models.DeleteConfirmationRequest
+import com.mtirao.personalfinancial.api.models.DeleteConfirmationResponse
 import com.mtirao.personalfinancial.api.models.EquityInsightDTO
 import com.mtirao.personalfinancial.api.models.ExpenseDTO
 import com.mtirao.personalfinancial.api.models.ExpenseRequest
+import com.mtirao.personalfinancial.api.models.ForgotPasswordRequest
 import com.mtirao.personalfinancial.api.models.FxRates
 import com.mtirao.personalfinancial.api.models.Health
 import com.mtirao.personalfinancial.api.models.InvestorProfileDTO
@@ -39,6 +44,9 @@ import com.mtirao.personalfinancial.api.models.ProductDTO
 import com.mtirao.personalfinancial.api.models.ProductPriceComparisonDTO
 import com.mtirao.personalfinancial.api.models.ProductRequest
 import com.mtirao.personalfinancial.api.models.ProfileDTO
+import com.mtirao.personalfinancial.api.models.RegisterRequest
+import com.mtirao.personalfinancial.api.models.RegisterResponse
+import com.mtirao.personalfinancial.api.models.ResetPasswordRequest
 import com.mtirao.personalfinancial.api.models.ResolveNudgeRequest
 import com.mtirao.personalfinancial.api.models.ShoppingListDetailDTO
 import com.mtirao.personalfinancial.api.models.ShoppingListItemDTO
@@ -52,6 +60,7 @@ import com.mtirao.personalfinancial.api.models.UpsertNudgeGoalRequest
 import com.mtirao.personalfinancial.api.models.UserResponse
 import com.mtirao.personalfinancial.api.models.ValuationDTO
 import com.mtirao.personalfinancial.api.models.ValuationRequest
+import com.mtirao.personalfinancial.api.models.VerifyEmailRequest
 
 interface DefaultApi {
     /**
@@ -112,6 +121,32 @@ interface DefaultApi {
      */
     @PUT("investor-profile")
     suspend fun assessInvestorProfile(@Body assessmentRequest: AssessmentRequest? = null): Response<InvestorProfileDTO>
+
+    /**
+     * Public auth capabilities (registration mode and email verification requirement)
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @return [AuthConfigDTO]
+     */
+    @GET("auth/config")
+    suspend fun authConfig(): Response<AuthConfigDTO>
+
+    /**
+     * Change the signed-in user&#39;s password and revoke all active sessions
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 400: Invalid `body`
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @param changePasswordRequest  (optional)
+     * @return [LogoutResponse]
+     */
+    @POST("auth/change-password")
+    suspend fun changePassword(@Body changePasswordRequest: ChangePasswordRequest? = null): Response<LogoutResponse>
 
     /**
      * Complete a shopping list and create or update its linked expense (403 without a current investor profile)
@@ -244,6 +279,20 @@ interface DefaultApi {
     suspend fun createValuation(@Path("id") id: kotlin.String, @Body valuationRequest: ValuationRequest? = null): Response<ValuationDTO>
 
     /**
+     * Permanently delete the signed-in user&#39;s account and all associated data (requires X-Delete-Confirmation header)
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 400: Invalid `X-Delete-Confirmation`
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @param xDeleteConfirmation  (optional)
+     * @return [LogoutResponse]
+     */
+    @DELETE("account")
+    suspend fun deleteAccount(@Header("X-Delete-Confirmation") xDeleteConfirmation: kotlin.String? = null): Response<LogoutResponse>
+
+    /**
      * Delete an asset or debt and its valuations
      * 
      * Responses:
@@ -346,6 +395,20 @@ interface DefaultApi {
     suspend fun deleteValuation(@Path("id") id: kotlin.String, @Path("valuationId") valuationId: kotlin.String): Response<Unit>
 
     /**
+     * Request a single-use password reset email (always returns ok)
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 400: Invalid `body`
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @param forgotPasswordRequest  (optional)
+     * @return [LogoutResponse]
+     */
+    @POST("auth/forgot-password")
+    suspend fun forgotPassword(@Body forgotPasswordRequest: ForgotPasswordRequest? = null): Response<LogoutResponse>
+
+    /**
      * Get one asset or debt
      * 
      * Responses:
@@ -374,7 +437,7 @@ interface DefaultApi {
     suspend fun getExpense(@Path("id") id: kotlin.String): Response<ExpenseDTO>
 
     /**
-     * Sample exchange rates re-based to ?base&#x3D; (default USD)
+     * Live exchange rates re-based to ?base&#x3D; (default USD), cached with offline fallback
      * 
      * Responses:
      *  - 200: 
@@ -679,7 +742,7 @@ interface DefaultApi {
     suspend fun login(@Body loginRequest: LoginRequest? = null): Response<UserResponse>
 
     /**
-     * End the session and clear the cookie
+     * End the current session and clear the cookie
      * 
      * Responses:
      *  - 200: 
@@ -691,6 +754,18 @@ interface DefaultApi {
      */
     @POST("auth/logout")
     suspend fun logout(@Header("Cookie") cookie: kotlin.String? = null): Response<LogoutResponse>
+
+    /**
+     * Sign out everywhere by revoking every active session for the signed-in user
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @return [LogoutResponse]
+     */
+    @POST("auth/logout-all")
+    suspend fun logoutAll(): Response<LogoutResponse>
 
     /**
      * The signed-in user
@@ -847,6 +922,20 @@ interface DefaultApi {
     suspend fun putPreferences(@Body preferences: Preferences? = null): Response<Preferences>
 
     /**
+     * Self-service account registration (invite-gated or open depending on server config)
+     * 
+     * Responses:
+     *  - 201: 
+     *  - 400: Invalid `body`
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @param registerRequest  (optional)
+     * @return [RegisterResponse]
+     */
+    @POST("auth/register")
+    suspend fun register(@Body registerRequest: RegisterRequest? = null): Response<RegisterResponse>
+
+    /**
      * Reopen a completed shopping list for editing (403 without a current investor profile)
      * 
      * Responses:
@@ -859,6 +948,46 @@ interface DefaultApi {
      */
     @POST("shopping-lists/{id}/reopen")
     suspend fun reopenShoppingList(@Path("id") id: kotlin.String): Response<ShoppingListDetailDTO>
+
+    /**
+     * Verify password and issue a short-lived single-use token to confirm account deletion
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 400: Invalid `body`
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @param deleteConfirmationRequest  (optional)
+     * @return [DeleteConfirmationResponse]
+     */
+    @POST("account/delete-confirmation")
+    suspend fun requestDeleteConfirmation(@Body deleteConfirmationRequest: DeleteConfirmationRequest? = null): Response<DeleteConfirmationResponse>
+
+    /**
+     * Resend the email verification link for the signed-in user
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @return [LogoutResponse]
+     */
+    @POST("auth/resend-verification")
+    suspend fun resendVerification(): Response<LogoutResponse>
+
+    /**
+     * Reset password using a single-use token and revoke all existing sessions
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 400: Invalid `body`
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @param resetPasswordRequest  (optional)
+     * @return [LogoutResponse]
+     */
+    @POST("auth/reset-password")
+    suspend fun resetPassword(@Body resetPasswordRequest: ResetPasswordRequest? = null): Response<LogoutResponse>
 
     /**
      * Resolve a pending nudge (avoided, spent, or dismissed) and credit rescued cash when avoided
@@ -1017,5 +1146,19 @@ interface DefaultApi {
      */
     @PUT("nudges/goal")
     suspend fun upsertNudgeGoal(@Body upsertNudgeGoalRequest: UpsertNudgeGoalRequest? = null): Response<NudgeGoalDTO>
+
+    /**
+     * Verify an email address using a single-use verification token
+     * 
+     * Responses:
+     *  - 200: 
+     *  - 400: Invalid `body`
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @param verifyEmailRequest  (optional)
+     * @return [LogoutResponse]
+     */
+    @POST("auth/verify-email")
+    suspend fun verifyEmail(@Body verifyEmailRequest: VerifyEmailRequest? = null): Response<LogoutResponse>
 
 }

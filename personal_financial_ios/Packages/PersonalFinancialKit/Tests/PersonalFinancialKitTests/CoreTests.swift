@@ -26,12 +26,12 @@ import WanakaAPI
 
 @Suite struct UserMappingTests {
     @Test func claimsUserWithEmailLogin() {
-        let u = Components.Schemas.UserDTO(id: "user-1", username: "ana@example.com").toUser()
+        let u = Components.Schemas.UserDTO(emailVerified: true, id: "user-1", username: "ana@example.com").toUser()
         #expect(u == User(id: "user-1", email: "ana@example.com", name: "ana"))
     }
 
     @Test func plainUsername() {
-        let u = Components.Schemas.UserDTO(id: "tenant-9", username: "marcos").toUser()
+        let u = Components.Schemas.UserDTO(emailVerified: true, id: "tenant-9", username: "marcos").toUser()
         #expect(u == User(id: "tenant-9", email: "", name: "marcos"))
     }
 }

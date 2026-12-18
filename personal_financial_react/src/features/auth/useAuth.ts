@@ -3,6 +3,17 @@ import { authApi } from './api'
 
 export const authKeys = {
   me: ['auth', 'me'] as const,
+  config: ['auth', 'config'] as const,
+}
+
+/** Public auth capabilities (registration mode + email verification requirement). */
+export function useAuthConfig() {
+  return useQuery({
+    queryKey: authKeys.config,
+    queryFn: () => authApi.config(),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  })
 }
 
 /** Current session user (`null` when logged out). */
@@ -29,9 +40,62 @@ export function useLogin() {
   return useMutation({
     mutationFn: authApi.login,
     onSuccess: (user) => {
-      // Belt and braces: whatever ended the previous session, start from an empty cache.
       queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth' })
       queryClient.setQueryData(authKeys.me, user)
+    },
+  })
+}
+
+export function useRegister() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: authApi.register,
+    onSuccess: (result) => {
+      if (result.signedIn) {
+        queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth' })
+        queryClient.setQueryData(authKeys.me, result.user)
+      }
+    },
+  })
+}
+
+export function useVerifyEmail() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: authApi.verifyEmail,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: authKeys.me })
+    },
+  })
+}
+
+export function useResendVerification() {
+  return useMutation({
+    mutationFn: authApi.resendVerification,
+  })
+}
+
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: authApi.forgotPassword,
+  })
+}
+
+export function useResetPassword() {
+  return useMutation({
+    mutationFn: ({ token, newPassword }: { token: string; newPassword: string }) =>
+      authApi.resetPassword(token, newPassword),
+  })
+}
+
+export function useChangePassword() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
+      authApi.changePassword(currentPassword, newPassword),
+    onSuccess: () => {
+      queryClient.clear()
+      queryClient.setQueryData(authKeys.me, null)
     },
   })
 }
@@ -41,6 +105,28 @@ export function useLogout() {
   return useMutation({
     mutationFn: authApi.logout,
     onSettled: () => {
+      queryClient.clear()
+      queryClient.setQueryData(authKeys.me, null)
+    },
+  })
+}
+
+export function useLogoutAll() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: authApi.logoutAll,
+    onSuccess: () => {
+      queryClient.clear()
+      queryClient.setQueryData(authKeys.me, null)
+    },
+  })
+}
+
+export function useDeleteAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: authApi.deleteAccount,
+    onSuccess: () => {
       queryClient.clear()
       queryClient.setQueryData(authKeys.me, null)
     },

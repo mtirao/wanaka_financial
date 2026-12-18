@@ -45,9 +45,81 @@ public struct BFFAPI: Sendable {
         }
     }
 
+    /// GET /auth/config → public registration mode and email verification policy.
+    public func authConfig() async throws -> AuthConfig {
+        let dto = try await client.call { try await $0.authConfig().ok.body.json }
+        let mode = RegistrationMode(rawValue: dto.registrationMode.rawValue) ?? .invite
+        return AuthConfig(registrationMode: mode, emailVerificationRequired: dto.emailVerificationRequired)
+    }
+
+    /// POST /auth/register → 201 RegisterResult (+ optional session cookie when signedIn).
+    public func register(_ input: RegisterInput) async throws -> RegisterResult {
+        let trimmedInvite = input.inviteCode?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dto = try await client.call {
+            try await $0.register(body: .json(.init(
+                email: input.email,
+                inviteCode: (trimmedInvite?.isEmpty ?? true) ? nil : trimmedInvite,
+                password: input.password,
+                rememberMe: input.rememberMe
+            ))).created.body.json
+        }
+        return RegisterResult(
+            user: dto.user.toUser(),
+            emailVerificationRequired: dto.emailVerificationRequired,
+            signedIn: dto.signedIn
+        )
+    }
+
+    /// POST /auth/verify-email → 200 { ok: true }.
+    public func verifyEmail(token: String) async throws {
+        _ = try await client.call { try await $0.verifyEmail(body: .json(.init(token: token))).ok }
+    }
+
+    /// POST /auth/resend-verification → 200 { ok: true }.
+    public func resendVerification() async throws {
+        _ = try await client.call { try await $0.resendVerification().ok }
+    }
+
+    /// POST /auth/forgot-password → 200 { ok: true }.
+    public func forgotPassword(email: String) async throws {
+        _ = try await client.call { try await $0.forgotPassword(body: .json(.init(email: email))).ok }
+    }
+
+    /// POST /auth/reset-password → 200 { ok: true }.
+    public func resetPassword(token: String, newPassword: String) async throws {
+        _ = try await client.call {
+            try await $0.resetPassword(body: .json(.init(newPassword: newPassword, token: token))).ok
+        }
+    }
+
+    /// POST /auth/change-password → 200 { ok: true } (revokes all sessions).
+    public func changePassword(currentPassword: String, newPassword: String) async throws {
+        _ = try await client.call {
+            try await $0.changePassword(body: .json(.init(
+                currentPassword: currentPassword,
+                newPassword: newPassword
+            ))).ok
+        }
+    }
+
     /// POST /auth/logout (clears the cookie server-side).
     public func logout() async throws {
         _ = try await client.call { try await $0.logout().ok }
+    }
+
+    /// POST /auth/logout-all (revokes every active session for the user).
+    public func logoutAll() async throws {
+        _ = try await client.call { try await $0.logoutAll().ok }
+    }
+
+    /// Two-step password-confirmed account deletion (POST /account/delete-confirmation + DELETE /account).
+    public func deleteAccount(password: String) async throws {
+        let confirmation = try await client.call {
+            try await $0.requestDeleteConfirmation(body: .json(.init(password: password))).ok.body.json
+        }
+        _ = try await client.call {
+            try await $0.deleteAccount(headers: .init(xDeleteConfirmation: confirmation.confirmationToken)).ok
+        }
     }
 
     // MARK: Profile
@@ -255,7 +327,7 @@ public struct BFFAPI: Sendable {
         return Preferences(baseCurrency: saved.baseCurrency)
     }
 
-    /// GET /fx/rates?base= (the backend's sample rates for now).
+    /// GET /fx/rates?base= (live cached exchange rates re-based by the backend).
     public func fxRates(base: String) async throws -> FxRates {
         let dto = try await client.call { try await $0.getFxRates(query: .init(base: base)).ok.body.json }
         return FxRates(base: dto.base, asOf: dto.asOf, source: dto.source, rates: dto.rates.additionalProperties)
@@ -394,7 +466,7 @@ extension Components.Schemas.UserDTO {
     func toUser() -> User {
         let isEmail = username.contains("@")
         let handle = isEmail ? String(username.split(separator: "@").first ?? "") : username
-        return User(id: id, email: isEmail ? username : "", name: handle.isEmpty ? "User" : handle)
+        return User(id: id, email: isEmail ? username : "", name: handle.isEmpty ? "User" : handle, emailVerified: emailVerified)
     }
 }
 

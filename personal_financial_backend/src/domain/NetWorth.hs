@@ -1,16 +1,17 @@
 -- | Builds the net-worth summary from a user's assets/debts, all their
 -- valuations, and all recorded expenses:
 --
--- * totals and 'byCategory' use each item's current value (latest @valuedAt@,
---   ties: latest created), converted to the summary currency;
--- * 'totalExpenses' sums all recorded expenses converted to the summary currency,
---   and @netWorth = totalAssets - totalLiabilities - totalExpenses@;
+-- * current totals and 'byCategory' use each item's latest value (@valuedAt@,
+--   ties: latest created) converted with today's current FX rates;
+-- * each expense is converted using the closest recorded FX rate on or before
+--   its expense date, and @netWorth = totalAssets - totalLiabilities - totalExpenses@;
 -- * 'history' has one point per date on which any valuation or expense exists;
---   on each date every holding counts at its latest valuation on or before that
---   date (0 before its first), and expenses accumulate through that date;
--- * every amount uses today's rates; items and expenses in a currency without a
---   rate are left out of everything and their currency is listed in 'missingRates'.
-module NetWorth (summarize) where
+--   on each date @d@ every holding counts at its latest valuation on or before @d@
+--   converted with the closest recorded FX rate on or before @d@ (0 before its first),
+--   and expenses accumulate through @d@;
+-- * items and expenses in a currency without a rate are left out of totals and
+--   listed in 'missingRates'.
+module NetWorth (summarize, summarizeWithHistory) where
 
 import Data.List (sortOn)
 import qualified Data.Map.Strict as Map
@@ -22,8 +23,8 @@ import Data.Text (Text)
 import Data.Time (Day)
 import Rel8 (Result)
 
+import Fx (FxHistory (..), constantHistory, toBase, toBaseOn)
 import FxDTO (FxRates (..))
-import Fx (toBase)
 import HoldingDTO (HoldingKind (..), kindFromText)
 import NetWorthDTO
 import Tables (Asset (..), Expense (..), Valuation (..))
@@ -31,12 +32,19 @@ import Tables (Asset (..), Expense (..), Valuation (..))
 data Item = Item
   { kind :: HoldingKind,
     category :: Text,
-    factor :: Double,
-    history :: [(Day, Double)] -- ^ newest first
+    itemCurrency :: Text,
+    currentFactor :: Double,
+    history :: [(Day, Double)] -- ^ newest first, in native itemCurrency
   }
 
+-- | Convenience wrapper using a single rate table for all dates.
 summarize :: Text -> FxRates -> [Asset Result] -> [Valuation Result] -> [Expense Result] -> NetWorthSummary
-summarize currency fx assets valuations expenses =
+summarize currency fx = summarizeWithHistory currency (constantHistory fx)
+
+-- | Full net-worth summary converting historical chart points and expenses using
+-- the closest recorded FX snapshot on or before each date.
+summarizeWithHistory :: Text -> FxHistory -> [Asset Result] -> [Valuation Result] -> [Expense Result] -> NetWorthSummary
+summarizeWithHistory currency fxHist assets valuations expenses =
   NetWorthSummary
     { currency = currency,
       asOf = if null dates then Nothing else Just (last dates),
@@ -50,7 +58,7 @@ summarize currency fx assets valuations expenses =
       byCategory = sortOn (Down . (.value)) (map categoryTotal (Map.elems byCat)),
       history = map point dates,
       missingRates = Set.toAscList missing,
-      fx = FxInfo {asOf = fx.asOf, source = fx.source}
+      fx = FxInfo {asOf = fxHist.currentRates.asOf, source = fxHist.currentRates.source}
     }
   where
     byAsset =
@@ -59,7 +67,7 @@ summarize currency fx assets valuations expenses =
     -- (item, or the currency it lacks a rate for)
     classified = map classify assets
     classify :: Asset Result -> Either Text Item
-    classify a = case toBase fx a.currency of
+    classify a = case toBase fxHist.currentRates a.currency of
       Nothing -> Left a.currency
       Just f ->
         let vals = sortOn (\v -> Down (v.valuedAt, v.createdAt)) (fromMaybe [] (Map.lookup a.assetId byAsset))
@@ -68,14 +76,15 @@ summarize currency fx assets valuations expenses =
               Item
                 { kind = fromMaybe KindAsset (kindFromText a.kind),
                   category = a.category,
-                  factor = f,
+                  itemCurrency = a.currency,
+                  currentFactor = f,
                   history = [(v.valuedAt, toRealFloat v.value * qty) | v <- vals]
                 }
     items = [i | Right i <- classified]
 
     classifiedExpenses :: [Either Text (Day, Double)]
     classifiedExpenses =
-      [ case toBase fx e.currency of
+      [ case toBaseOn fxHist e.date e.currency of
           Nothing -> Left e.currency
           Just f -> Right (e.date, toRealFloat e.amount * f)
         | e <- expenses
@@ -86,7 +95,7 @@ summarize currency fx assets valuations expenses =
       Set.fromList ([c | Left c <- classified] ++ [c | Left c <- classifiedExpenses])
 
     current :: Item -> Double
-    current i = maybe 0 snd (listToMaybe i.history) * i.factor
+    current i = maybe 0 snd (listToMaybe i.history) * i.currentFactor
     (assetsTotal, debtsTotal) = splitSum current
     expensesTotal = sum (map snd validExpenses)
 
@@ -114,7 +123,7 @@ summarize currency fx assets valuations expenses =
 
     point :: Day -> NetWorthPoint
     point d =
-      let (a, l) = splitSum (\i -> valueOn d i * i.factor)
+      let (a, l) = splitSum (\i -> valueOn d i * factorOn d i)
           e = sum [amt | (day, amt) <- validExpenses, day <= d]
        in NetWorthPoint
             { date = d,
@@ -123,6 +132,9 @@ summarize currency fx assets valuations expenses =
               expenses = round2 e,
               netWorth = round2 (a - l - e)
             }
+
+    factorOn :: Day -> Item -> Double
+    factorOn d i = fromMaybe i.currentFactor (toBaseOn fxHist d i.itemCurrency)
 
     valueOn :: Day -> Item -> Double
     valueOn d i = fromMaybe 0 (listToMaybe (mapMaybe (\(day, v) -> if day <= d then Just v else Nothing) i.history))

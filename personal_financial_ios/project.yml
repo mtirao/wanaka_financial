@@ -35,6 +35,10 @@ targets:
       macOS: "14.0"
     sources:
       - path: PersonalFinancial
+        excludes:
+          - Resources/LaunchScreen.storyboard
+      - path: PersonalFinancial/Resources/LaunchScreen.storyboard
+        destinationFilters: [iOS]
     dependencies:
       - package: PersonalFinancialKit
     settings:

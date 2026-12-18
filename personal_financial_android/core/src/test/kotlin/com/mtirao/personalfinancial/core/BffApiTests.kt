@@ -4,6 +4,8 @@ import com.mtirao.personalfinancial.core.model.EquitySignal
 import com.mtirao.personalfinancial.core.model.ExpenseCategory
 import com.mtirao.personalfinancial.core.model.ExpenseInput
 import com.mtirao.personalfinancial.core.model.LoginCredentials
+import com.mtirao.personalfinancial.core.model.RegisterInput
+import com.mtirao.personalfinancial.core.model.RegistrationMode
 import com.mtirao.personalfinancial.core.model.numericEquals
 import com.mtirao.personalfinancial.core.network.ApiError
 import com.mtirao.personalfinancial.core.network.BffApi
@@ -41,7 +43,7 @@ class BffApiTests {
             MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
-                .setBody("""{"user":{"id":"u1","username":"ada@example.com"}}""")
+                .setBody("""{"user":{"id":"u1","username":"ada@example.com","emailVerified":true}}""")
         )
         val user = api.login(LoginCredentials("ada@example.com", "secret", true))
         assertEquals("u1", user.id)
@@ -58,6 +60,60 @@ class BffApiTests {
         val err = runCatching { api.login(LoginCredentials("ada", "wrong", false)) }.exceptionOrNull() as ApiError
         assertEquals(401, err.status)
         assertEquals("Incorrect username or password", err.message)
+    }
+
+    @Test
+    fun accountLifecycleEndpointsRoundTrip() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"registrationMode":"invite","emailVerificationRequired":false}""")
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(201)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"user":{"id":"u2","username":"carol@example.com","emailVerified":false},"emailVerificationRequired":false,"signedIn":true}""")
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"ok":true}""")
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"confirmationToken":"del-tok-99","expiresAt":"2026-12-18T12:00:00Z"}""")
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody("""{"ok":true}""")
+        )
+
+        val cfg = api.authConfig()
+        assertEquals(RegistrationMode.INVITE, cfg.registrationMode)
+
+        val reg = api.register(RegisterInput("carol@example.com", "password123", "WNK-ABCD"))
+        assertTrue(reg.signedIn)
+        assertEquals("u2", reg.user.id)
+        assertEquals(false, reg.user.emailVerified)
+
+        api.logoutAll()
+        api.deleteAccount("password123")
+
+        assertEquals("/api/auth/config", server.takeRequest().path)
+        assertEquals("/api/auth/register", server.takeRequest().path)
+        assertEquals("/api/auth/logout-all", server.takeRequest().path)
+        assertEquals("/api/account/delete-confirmation", server.takeRequest().path)
+        val deleteReq = server.takeRequest()
+        assertEquals("DELETE", deleteReq.method)
+        assertEquals("/api/account", deleteReq.path)
+        assertEquals("del-tok-99", deleteReq.getHeader("X-Delete-Confirmation"))
     }
 
     @Test

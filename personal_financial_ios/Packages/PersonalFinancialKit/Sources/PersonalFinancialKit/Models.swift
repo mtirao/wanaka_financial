@@ -1,15 +1,71 @@
 import Foundation
 
-/// The signed-in user as the app knows it (mapped from the backend's `{ id, username }`).
+/// The signed-in user as the app knows it (mapped from the backend's `{ id, username, emailVerified }`).
 public struct User: Codable, Equatable, Sendable {
     public let id: String
     public let email: String
     public let name: String
+    public let emailVerified: Bool
 
-    public init(id: String, email: String, name: String) {
+    public init(id: String, email: String, name: String, emailVerified: Bool = true) {
         self.id = id
         self.email = email
         self.name = name
+        self.emailVerified = emailVerified
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, email, name, emailVerified
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        email = try c.decode(String.self, forKey: .email)
+        name = try c.decode(String.self, forKey: .name)
+        emailVerified = try c.decodeIfPresent(Bool.self, forKey: .emailVerified) ?? true
+    }
+}
+
+public enum RegistrationMode: String, Codable, Equatable, Sendable {
+    case invite
+    case open
+    case closed
+}
+
+public struct AuthConfig: Codable, Equatable, Sendable {
+    public let registrationMode: RegistrationMode
+    public let emailVerificationRequired: Bool
+
+    public init(registrationMode: RegistrationMode, emailVerificationRequired: Bool) {
+        self.registrationMode = registrationMode
+        self.emailVerificationRequired = emailVerificationRequired
+    }
+}
+
+public struct RegisterInput: Sendable, Equatable {
+    public var email: String
+    public var password: String
+    public var inviteCode: String?
+    public var rememberMe: Bool
+
+    public init(email: String, password: String, inviteCode: String? = nil, rememberMe: Bool = true) {
+        self.email = email
+        self.password = password
+        self.inviteCode = inviteCode
+        self.rememberMe = rememberMe
+    }
+}
+
+public struct RegisterResult: Equatable, Sendable {
+    public let user: User
+    public let emailVerificationRequired: Bool
+    public let signedIn: Bool
+
+    public init(user: User, emailVerificationRequired: Bool, signedIn: Bool) {
+        self.user = user
+        self.emailVerificationRequired = emailVerificationRequired
+        self.signedIn = signedIn
     }
 }
 

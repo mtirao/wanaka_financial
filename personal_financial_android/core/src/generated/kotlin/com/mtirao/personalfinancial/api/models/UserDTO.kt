@@ -23,12 +23,16 @@ import kotlinx.serialization.Contextual
 /**
  * 
  *
+ * @param emailVerified 
  * @param id 
  * @param username 
  */
 @Serializable
 
 data class UserDTO (
+
+    @SerialName(value = "emailVerified")
+    val emailVerified: kotlin.Boolean,
 
     @SerialName(value = "id")
     val id: kotlin.String,

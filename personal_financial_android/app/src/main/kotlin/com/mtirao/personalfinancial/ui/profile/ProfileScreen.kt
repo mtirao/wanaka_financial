@@ -19,8 +19,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -84,6 +90,12 @@ fun ProfileScreen(
     var loadError by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var pickingCurrency by remember { mutableStateOf(false) }
+    var changingPassword by remember { mutableStateOf(false) }
+    var confirmingLogoutAll by remember { mutableStateOf(false) }
+    var deletingAccount by remember { mutableStateOf(false) }
+    var securityBanner by remember { mutableStateOf<String?>(null) }
+    var securityError by remember { mutableStateOf<String?>(null) }
+    var resendingVerification by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         isLoading = true
@@ -226,12 +238,79 @@ fun ProfileScreen(
                 }
 
                 item {
-                    OutlinedButton(
-                        onClick = { scope.launch { sessionStore.logout() } },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                        Text(" Sign out", color = MaterialTheme.colorScheme.error)
+                    SectionCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Security & account", style = MaterialTheme.typography.titleMedium)
+
+                            val emailVerified = sessionState.user?.emailVerified ?: true
+                            DetailRow("Email verification", if (emailVerified) "Verified" else "Not verified")
+
+                            securityBanner?.let { msg ->
+                                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            securityError?.let { msg -> ErrorBanner(message = msg) }
+
+                            if (!emailVerified) {
+                                OutlinedButton(
+                                    onClick = {
+                                        resendingVerification = true
+                                        securityBanner = null
+                                        securityError = null
+                                        scope.launch {
+                                            try {
+                                                sessionStore.resendVerification()
+                                                securityBanner = "Verification email sent. Check your inbox."
+                                            } catch (e: ApiError) {
+                                                securityError = e.errorDescription
+                                            } catch (t: Throwable) {
+                                                securityError = t.localizedMessage ?: "Couldn’t send verification email."
+                                            } finally {
+                                                resendingVerification = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !resendingVerification,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Rounded.MarkEmailRead, contentDescription = null)
+                                    Text(if (resendingVerification) " Sending…" else " Resend verification email")
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = { changingPassword = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.Key, contentDescription = null)
+                                Text(" Change password")
+                            }
+
+                            OutlinedButton(
+                                onClick = { confirmingLogoutAll = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.Devices, contentDescription = null)
+                                Text(" Sign out everywhere")
+                            }
+
+                            OutlinedButton(
+                                onClick = { scope.launch { sessionStore.logout() } },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                Text(" Sign out", color = MaterialTheme.colorScheme.error)
+                            }
+
+                            HorizontalDivider()
+
+                            OutlinedButton(
+                                onClick = { deletingAccount = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                Text(" Delete account permanently", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                     }
                 }
             }
@@ -256,6 +335,54 @@ fun ProfileScreen(
                 scope.launch { runCatching { sessionStore.setBaseCurrency(code) } }
             },
             onDismiss = { pickingCurrency = false },
+        )
+    }
+
+    if (changingPassword) {
+        ChangePasswordSheet(
+            sessionStore = sessionStore,
+            onDismiss = { changingPassword = false },
+        )
+    }
+
+    if (deletingAccount) {
+        DeleteAccountSheet(
+            sessionStore = sessionStore,
+            onDismiss = { deletingAccount = false },
+        )
+    }
+
+    if (confirmingLogoutAll) {
+        AlertDialog(
+            onDismissRequest = { confirmingLogoutAll = false },
+            title = { Text("Sign out everywhere?") },
+            text = {
+                Text("This immediately signs you out of every phone, tablet, computer, and browser where your account is active.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmingLogoutAll = false
+                        securityError = null
+                        scope.launch {
+                            try {
+                                sessionStore.logoutAll()
+                            } catch (e: ApiError) {
+                                securityError = e.errorDescription
+                            } catch (t: Throwable) {
+                                securityError = t.localizedMessage ?: "Couldn’t sign out everywhere."
+                            }
+                        }
+                    },
+                ) {
+                    Text("Sign out all devices", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingLogoutAll = false }) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 }

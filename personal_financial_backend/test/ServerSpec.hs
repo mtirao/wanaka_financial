@@ -18,20 +18,25 @@ import System.FilePath ((</>))
 import Test.Hspec
 import Web.Cookie (SetCookie (..), parseSetCookie, sameSiteLax)
 
+import AuthController (defaultAuthConfig)
+import EmailService (EmailEnv, defaultEmailConfig, newStubEmailEnv)
 import EquityService (EquityEnv, defaultEquityConfig, newStubEquityEnv)
+import FxService (FxEnv, newStaticFxEnv)
 import Server (appWithStaticWithoutLogging, appWithoutLogging)
 import Session (SessionConfig (..))
 
-withTestDeps :: ((P.Pool, EquityEnv) -> IO a) -> IO a
+withTestDeps :: ((P.Pool, EmailEnv, EquityEnv, FxEnv) -> IO a) -> IO a
 withTestDeps action =
   bracket acquirePool P.release $ \pool -> do
+    emailEnv <- newStubEmailEnv defaultEmailConfig (\_ -> pure (Right ()))
     eqEnv <-
       newStubEquityEnv
         defaultEquityConfig
         (\_ _ _ -> pure (Left "stub"))
         (\_ _ _ -> pure (Right Nothing))
         (\_ -> pure Nothing)
-    action (pool, eqEnv)
+    fxEnv <- newStaticFxEnv
+    action (pool, emailEnv, eqEnv, fxEnv)
   where
     acquirePool =
       P.acquire $
@@ -58,20 +63,27 @@ spec :: Spec
 spec = around withTestDeps $ describe "Server WAI application" $ do
   let cfg = SessionConfig {ttl = 3600, rememberTtl = 30 * 86400, secureCookie = False}
       secureCfg = cfg {secureCookie = True}
+      authCfg = defaultAuthConfig
 
   describe "public endpoints" $ do
-    it "GET /api/health returns 200 {\"status\":\"ok\"}" $ \(pool, eqEnv) -> do
-      res <- getReq (appWithoutLogging cfg eqEnv pool) "/api/health" []
+    it "GET /api/health returns 200 {\"status\":\"ok\"}" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      res <- getReq (appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool) "/api/health" []
       simpleStatus res `shouldBe` status200
       decode (simpleBody res) `shouldBe` Just (object ["status" .= ("ok" :: String)] :: Value)
 
-    it "GET /api/openapi.json returns 200 with a valid JSON OpenAPI spec" $ \(pool, eqEnv) -> do
-      res <- getReq (appWithoutLogging cfg eqEnv pool) "/api/openapi.json" []
+    it "GET /api/auth/config returns 200 with registrationMode and emailVerificationRequired" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      res <- getReq (appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool) "/api/auth/config" []
+      simpleStatus res `shouldBe` status200
+      decode (simpleBody res)
+        `shouldBe` Just (object ["registrationMode" .= ("invite" :: String), "emailVerificationRequired" .= False] :: Value)
+
+    it "GET /api/openapi.json returns 200 with a valid JSON OpenAPI spec" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      res <- getReq (appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool) "/api/openapi.json" []
       simpleStatus res `shouldBe` status200
       (decode (simpleBody res) :: Maybe Value) `shouldSatisfy` isJust
 
-    it "POST /api/auth/logout without a cookie returns 200 {ok:true} and clears wanaka_session" $ \(pool, eqEnv) -> do
-      res <- send (appWithoutLogging secureCfg eqEnv pool) methodPost "/api/auth/logout" [] ""
+    it "POST /api/auth/logout without a cookie returns 200 {ok:true} and clears wanaka_session" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      res <- send (appWithoutLogging secureCfg authCfg emailEnv eqEnv fxEnv pool) methodPost "/api/auth/logout" [] ""
       simpleStatus res `shouldBe` status200
       decode (simpleBody res) `shouldBe` Just (object ["ok" .= True] :: Value)
       case lookup "Set-Cookie" (simpleHeaders res) of
@@ -87,8 +99,8 @@ spec = around withTestDeps $ describe "Server WAI application" $ do
           setCookieSecure sc `shouldBe` True
 
   describe "error formatters and jsonErrorMiddleware" $ do
-    it "returns 404 ROUTE_NOT_FOUND JSON envelope for unknown paths" $ \(pool, eqEnv) -> do
-      res <- getReq (appWithoutLogging cfg eqEnv pool) "/api/no-such-route" []
+    it "returns 404 ROUTE_NOT_FOUND JSON envelope for unknown paths" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      res <- getReq (appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool) "/api/no-such-route" []
       simpleStatus res `shouldBe` status404
       lookup hContentType (simpleHeaders res) `shouldBe` Just "application/json;charset=utf-8"
       decode (simpleBody res)
@@ -101,8 +113,8 @@ spec = around withTestDeps $ describe "Server WAI application" $ do
               Value
           )
 
-    it "returns 405 METHOD_NOT_ALLOWED JSON envelope for wrong HTTP method" $ \(pool, eqEnv) -> do
-      res <- send (appWithoutLogging cfg eqEnv pool) methodDelete "/api/health" [] ""
+    it "returns 405 METHOD_NOT_ALLOWED JSON envelope for wrong HTTP method" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      res <- send (appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool) methodDelete "/api/health" [] ""
       simpleStatus res `shouldBe` status405
       lookup hContentType (simpleHeaders res) `shouldBe` Just "application/json;charset=utf-8"
       decode (simpleBody res)
@@ -115,8 +127,8 @@ spec = around withTestDeps $ describe "Server WAI application" $ do
               Value
           )
 
-    it "returns 400 INVALID_REQUEST_BODY for malformed JSON on POST /api/auth/login" $ \(pool, eqEnv) -> do
-      res <- send (appWithoutLogging cfg eqEnv pool) methodPost "/api/auth/login" [(hContentType, "application/json")] "{bad"
+    it "returns 400 INVALID_REQUEST_BODY for malformed JSON on POST /api/auth/login" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      res <- send (appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool) methodPost "/api/auth/login" [(hContentType, "application/json")] "{bad"
       simpleStatus res `shouldBe` status400
       lookup hContentType (simpleHeaders res) `shouldBe` Just "application/json;charset=utf-8"
       case decode (simpleBody res) of
@@ -125,8 +137,8 @@ spec = around withTestDeps $ describe "Server WAI application" $ do
           KM.lookup "errorDetails" o `shouldSatisfy` isJust
         _ -> expectationFailure "expected JSON ApiError object"
 
-    it "returns 415 UNSUPPORTED_MEDIA_TYPE JSON envelope when Content-Type is not JSON" $ \(pool, eqEnv) -> do
-      res <- send (appWithoutLogging cfg eqEnv pool) methodPost "/api/auth/login" [(hContentType, "text/plain")] "hi"
+    it "returns 415 UNSUPPORTED_MEDIA_TYPE JSON envelope when Content-Type is not JSON" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      res <- send (appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool) methodPost "/api/auth/login" [(hContentType, "text/plain")] "hi"
       simpleStatus res `shouldBe` status415
       lookup hContentType (simpleHeaders res) `shouldBe` Just "application/json;charset=utf-8"
       decode (simpleBody res)
@@ -140,8 +152,8 @@ spec = around withTestDeps $ describe "Server WAI application" $ do
           )
 
   describe "auth validation and SessionAuth protection (without DB)" $ do
-    it "returns 401 INVALID_CREDENTIALS when username/email are blank or password is empty" $ \(pool, eqEnv) -> do
-      let app' = appWithoutLogging cfg eqEnv pool
+    it "returns 401 INVALID_CREDENTIALS when username/email are blank or password is empty" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      let app' = appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool
           hdrs = [(hContentType, "application/json")]
       r1 <- send app' methodPost "/api/auth/login" hdrs "{\"username\":\"   \",\"password\":\"secret\"}"
       r2 <- send app' methodPost "/api/auth/login" hdrs "{\"username\":\"alice\",\"password\":\"\"}"
@@ -161,8 +173,8 @@ spec = around withTestDeps $ describe "Server WAI application" $ do
         )
         [r1, r2, r3]
 
-    it "rejects every protected endpoint with 401 UNAUTHORIZED when session cookie is missing or empty" $ \(pool, eqEnv) -> do
-      let app' = appWithoutLogging cfg eqEnv pool
+    it "rejects every protected endpoint with 401 UNAUTHORIZED when session cookie is missing or empty" $ \(pool, emailEnv, eqEnv, fxEnv) -> do
+      let app' = appWithoutLogging cfg authCfg emailEnv eqEnv fxEnv pool
           protectedPaths =
             [ "/api/auth/me",
               "/api/profile",
@@ -216,9 +228,9 @@ spec = around withTestDeps $ describe "Server WAI application" $ do
               writeFile (dir </> "assets" </> "index-abc.js") "console.log('ok')"
               pure dir
 
-    it "serves static assets, falls back to index.html for SPA routes, and keeps /api routed to Servant" $ \(pool, eqEnv) ->
+    it "serves static assets, falls back to index.html for SPA routes, and keeps /api routed to Servant" $ \(pool, emailEnv, eqEnv, fxEnv) ->
       withStaticDir $ \dir -> do
-        let app' = appWithStaticWithoutLogging (Just dir) cfg eqEnv pool
+        let app' = appWithStaticWithoutLogging (Just dir) cfg authCfg emailEnv eqEnv fxEnv pool
 
         rRoot <- getReq app' "/" []
         simpleStatus rRoot `shouldBe` status200

@@ -1,5 +1,12 @@
 -- | Server-side sessions, keyed by the SHA-256 of the cookie token.
-module SessionRepo (insertSession, findActiveSession, deleteSession, deleteExpiredSessions) where
+module SessionRepo
+  ( insertSession,
+    findActiveSession,
+    deleteSession,
+    deleteUserSessions,
+    deleteExpiredSessions,
+  )
+where
 
 import Data.Text (Text)
 import Data.Time (UTCTime)
@@ -33,6 +40,18 @@ deleteSession hash pool =
         { from = sessionSchema,
           using = pure (),
           deleteWhere = \_ row -> row.tokenHash ==. lit hash,
+          returning = NoReturning
+        }
+
+-- | Revoke every active session for @uid@ ("Sign out everywhere", password change/reset).
+deleteUserSessions :: Text -> Pool -> IO (Either UsageError ())
+deleteUserSessions uid pool =
+  use pool . statement () . run_ $
+    delete
+      Delete
+        { from = sessionSchema,
+          using = pure (),
+          deleteWhere = \_ row -> row.userId ==. lit uid,
           returning = NoReturning
         }
 

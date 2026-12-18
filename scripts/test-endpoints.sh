@@ -206,6 +206,9 @@ session {
   remember_days = 30
   secure_cookie = false
 }
+fx {
+  provider = "static"
+}
 EOF
 
   (cd "$TMP_DIR" && printf '%s\n' "$TEST_PASS"     | "$BACKEND_BIN" user add "$TEST_USER"     >/dev/null)
@@ -584,7 +587,7 @@ section "9. FX & Net Worth (/api/fx/rates, /api/net-worth)"
 
 req_auth "$COOKIE_JAR" GET "/api/fx/rates"
 assert_status 200 "GET /api/fx/rates (default USD)"
-assert_jq '.base == "USD" and .rates.USD == 1 and (.rates | length) == 10' "FX default USD rates"
+assert_jq '.base == "USD" and .rates.USD == 1 and (.rates | length) >= 10' "FX default USD rates"
 
 req_auth "$COOKIE_JAR" GET "/api/fx/rates?base=EUR"
 assert_status 200 "GET /api/fx/rates?base=EUR"
@@ -923,6 +926,255 @@ assert_status 204 "DELETE /api/expenses/{id} (expense #2)"
 
 req POST "/api/auth/logout" -b "$COOKIE_JAR" -c "$COOKIE_JAR"
 assert_status 200 "POST /api/auth/logout final sign-out"
+
+# ------------------------------------------------------------------ 13. Self-Service Account Lifecycle
+
+section "13. Self-Service Account Lifecycle (register, verify, reset, change-password, logout-all, delete)"
+
+req GET "/api/auth/config"
+assert_status 200 "GET /api/auth/config (public)"
+assert_jq '(.registrationMode | IN("invite","open","closed")) and (.emailVerificationRequired | type == "boolean")' \
+  "GET /api/auth/config returns registrationMode and emailVerificationRequired"
+
+if [ "$SELF_CONTAINED" = "1" ]; then
+  COOKIE_JAR_NEW="$TMP_DIR/carol.cookies"
+  COOKIE_JAR_NEW_2="$TMP_DIR/carol2.cookies"
+  CAROL_EMAIL="carol@example.com"
+  CAROL_PASS="carolpass123"
+  CAROL_PASS_2="carolnewpass456"
+  CAROL_PASS_3="carolreset789"
+
+  # CLI invite management: create, list, revoke
+  INVITE_CODE="$(cd "$TMP_DIR" && "$BACKEND_BIN" invite create --uses 1 --days 7 --note "e2e-beta")"
+  if [ -n "$INVITE_CODE" ]; then
+    pass "CLI invite create generated $INVITE_CODE"
+  else
+    fail "CLI invite create returned empty code"
+  fi
+  REVOKED_CODE="$(cd "$TMP_DIR" && "$BACKEND_BIN" invite create --uses 1 --code "WNK-REVOKE-TEST")"
+  (cd "$TMP_DIR" && "$BACKEND_BIN" invite list | grep -q "$INVITE_CODE") && pass "CLI invite list shows created code" || fail "CLI invite list missing code"
+  (cd "$TMP_DIR" && "$BACKEND_BIN" invite revoke "$REVOKED_CODE" >/dev/null) && pass "CLI invite revoke succeeded" || fail "CLI invite revoke failed"
+
+  # Invalid / revoked invite rejected with 422
+  req POST "/api/auth/register" -H "Content-Type: application/json" \
+    --data-raw "{\"email\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS\",\"inviteCode\":\"$REVOKED_CODE\"}"
+  assert_error_code 422 "VALIDATION_FAILED" "POST /api/auth/register rejects revoked invite code"
+
+  # Valid invite registers user & signs them in (beta default: require_email_verification=false)
+  req POST "/api/auth/register" -c "$COOKIE_JAR_NEW" -H "Content-Type: application/json" \
+    --data-raw "{\"email\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS\",\"inviteCode\":\"$INVITE_CODE\",\"rememberMe\":true}"
+  assert_status 201 "POST /api/auth/register creates new account with invite code"
+  assert_jq --arg e "$CAROL_EMAIL" '.user.username == $e and .user.emailVerified == false and .signedIn == true' \
+    "POST /api/auth/register returns unverified user and signs in"
+
+  # Exhausted single-use invite rejected
+  req POST "/api/auth/register" -H "Content-Type: application/json" \
+    --data-raw "{\"email\":\"other@example.com\",\"password\":\"otherpass123\",\"inviteCode\":\"$INVITE_CODE\"}"
+  assert_error_code 422 "VALIDATION_FAILED" "POST /api/auth/register rejects exhausted invite code"
+
+  # Duplicate email rejected with 409
+  INVITE_CODE_2="$(cd "$TMP_DIR" && "$BACKEND_BIN" invite create --uses 1)"
+  req POST "/api/auth/register" -H "Content-Type: application/json" \
+    --data-raw "{\"email\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS\",\"inviteCode\":\"$INVITE_CODE_2\"}"
+  assert_error_code 409 "EMAIL_ALREADY_REGISTERED" "POST /api/auth/register rejects duplicate email"
+
+  # Email verification via token logged to stderr
+  VERIFY_TOK="$(grep -oE '/verify-email\?token=[^[:space:]"]+' "$TMP_DIR/server.log" | tail -n 1 | sed 's|.*token=||')"
+  req POST "/api/auth/verify-email" -H "Content-Type: application/json" \
+    --data-raw "{\"token\":\"$VERIFY_TOK\"}"
+  assert_status 200 "POST /api/auth/verify-email consumes token"
+
+  req_auth "$COOKIE_JAR_NEW" GET "/api/auth/me"
+  assert_status 200 "GET /api/auth/me after verification"
+  assert_jq '.user.emailVerified == true' "GET /api/auth/me now reports emailVerified=true"
+
+  # Replaying verification token fails with 400
+  req POST "/api/auth/verify-email" -H "Content-Type: application/json" \
+    --data-raw "{\"token\":\"$VERIFY_TOK\"}"
+  assert_error_code 400 "INVALID_OR_EXPIRED_TOKEN" "POST /api/auth/verify-email rejects replayed token"
+
+  # Open a second session for Carol to test session revocation across devices
+  req POST "/api/auth/login" -c "$COOKIE_JAR_NEW_2" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS\"}"
+  assert_status 200 "POST /api/auth/login opens second session for Carol"
+
+  # Change password: wrong current password returns 422 (NOT 401!) and keeps session alive
+  req_auth "$COOKIE_JAR_NEW" POST "/api/auth/change-password" \
+    "{\"currentPassword\":\"wrongpass123\",\"newPassword\":\"$CAROL_PASS_2\"}"
+  assert_error_code 422 "VALIDATION_FAILED" "POST /api/auth/change-password rejects wrong current password with 422"
+
+  req_auth "$COOKIE_JAR_NEW" GET "/api/auth/me"
+  assert_status 200 "session remains valid after 422 wrong current password"
+
+  # Valid change password revokes BOTH sessions
+  req_auth "$COOKIE_JAR_NEW" POST "/api/auth/change-password" \
+    "{\"currentPassword\":\"$CAROL_PASS\",\"newPassword\":\"$CAROL_PASS_2\"}"
+  assert_status 200 "POST /api/auth/change-password succeeds"
+
+  req_auth "$COOKIE_JAR_NEW_2" GET "/api/auth/me"
+  assert_error_code 401 "UNAUTHORIZED" "change-password revoked second session"
+
+  # Sign back in with new password on two sessions and test Sign out everywhere
+  req POST "/api/auth/login" -c "$COOKIE_JAR_NEW" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS_2\"}"
+  assert_status 200 "POST /api/auth/login succeeds with new password (session 1)"
+  req POST "/api/auth/login" -c "$COOKIE_JAR_NEW_2" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS_2\"}"
+  assert_status 200 "POST /api/auth/login succeeds with new password (session 2)"
+
+  req_auth "$COOKIE_JAR_NEW" POST "/api/auth/logout-all"
+  assert_status 200 "POST /api/auth/logout-all (Sign out everywhere)"
+  req_auth "$COOKIE_JAR_NEW_2" GET "/api/auth/me"
+  assert_error_code 401 "UNAUTHORIZED" "logout-all revoked second session"
+
+  # Forgot password + reset password revokes active sessions
+  req POST "/api/auth/login" -c "$COOKIE_JAR_NEW" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS_2\"}"
+  assert_status 200 "POST /api/auth/login before password reset"
+
+  req POST "/api/auth/forgot-password" -H "Content-Type: application/json" \
+    --data-raw "{\"email\":\"nobody@example.com\"}"
+  assert_status 200 "POST /api/auth/forgot-password returns 200 for unknown email (no enumeration)"
+
+  req POST "/api/auth/forgot-password" -H "Content-Type: application/json" \
+    --data-raw "{\"email\":\"$CAROL_EMAIL\"}"
+  assert_status 200 "POST /api/auth/forgot-password sends reset email for Carol"
+
+  RESET_TOK="$(grep -oE '/reset-password\?token=[^[:space:]"]+' "$TMP_DIR/server.log" | tail -n 1 | sed 's|.*token=||')"
+  req POST "/api/auth/reset-password" -H "Content-Type: application/json" \
+    --data-raw "{\"token\":\"$RESET_TOK\",\"newPassword\":\"$CAROL_PASS_3\"}"
+  assert_status 200 "POST /api/auth/reset-password updates password"
+
+  req_auth "$COOKIE_JAR_NEW" GET "/api/auth/me"
+  assert_error_code 401 "UNAUTHORIZED" "reset-password revoked existing session"
+
+  # Sign in with reset password, seed data across tables (incl. store + product + shopping list), then DELETE /api/account
+  req POST "/api/auth/login" -c "$COOKIE_JAR_NEW" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS_3\"}"
+  assert_status 200 "POST /api/auth/login works with reset password"
+
+  req_auth "$COOKIE_JAR_NEW" PUT "/api/investor-profile" \
+    '{"capacity":{"timeHorizonYears":10,"emergencyFundMonths":6,"investableAmount":5000,"monthlyContribution":200,"currency":"USD"},"tolerance":{"experienceLevel":"intermediate","maxAcceptableLossPct":20,"marketDropReaction":"hold","esgPreference":false}}'
+  assert_status 200 "seed investor profile for Carol before account deletion"
+
+  req_auth "$COOKIE_JAR_NEW" POST "/api/stores" '{"name":"Carol Market","address":"1 Way","latitude":null,"longitude":null}'
+  assert_status 201 "seed store for Carol"
+  CAROL_STORE_ID="$(jq -r '.id' "$BODY_FILE")"
+
+  req_auth "$COOKIE_JAR_NEW" POST "/api/products" '{"name":"Coffee Beans","brand":null,"presentation":"1kg","defaultUnit":"kg"}'
+  assert_status 201 "seed product for Carol"
+  CAROL_PROD_ID="$(jq -r '.id' "$BODY_FILE")"
+
+  req_auth "$COOKIE_JAR_NEW" POST "/api/shopping-lists" \
+    "{\"storeId\":\"$CAROL_STORE_ID\",\"title\":\"Run\",\"shoppingDate\":\"2026-02-01\",\"currency\":\"USD\",\"category\":\"groceries\",\"items\":[{\"productId\":\"$CAROL_PROD_ID\",\"quantity\":1,\"unitPrice\":15.00,\"purchased\":true}]}"
+  assert_status 201 "seed shopping list + item (tests ON DELETE RESTRICT cascade order)"
+
+  req_auth "$COOKIE_JAR_NEW" POST "/api/assets" \
+    '{"kind":"asset","name":"Cash","category":"cash","currency":"USD","value":100,"valuedAt":"2026-02-01"}'
+  assert_status 201 "seed asset for Carol"
+
+  # DELETE without confirmation header rejected
+  req_auth "$COOKIE_JAR_NEW" DELETE "/api/account"
+  assert_error_code 403 "DELETE_CONFIRMATION_REQUIRED" "DELETE /api/account requires X-Delete-Confirmation header"
+
+  # Wrong password on delete-confirmation returns 422 (NOT 401)
+  req_auth "$COOKIE_JAR_NEW" POST "/api/account/delete-confirmation" '{"password":"wrongpassword"}'
+  assert_error_code 422 "VALIDATION_FAILED" "POST /api/account/delete-confirmation rejects wrong password with 422"
+
+  # Valid password mints confirmation token and DELETE /api/account cascades everything cleanly
+  req_auth "$COOKIE_JAR_NEW" POST "/api/account/delete-confirmation" "{\"password\":\"$CAROL_PASS_3\"}"
+  assert_status 200 "POST /api/account/delete-confirmation issues confirmation token"
+  DEL_TOK="$(jq -r '.confirmationToken' "$BODY_FILE")"
+
+  req DELETE "/api/account" -b "$COOKIE_JAR_NEW" -H "X-Delete-Confirmation: $DEL_TOK"
+  assert_status 200 "DELETE /api/account cascades all user data cleanly"
+
+  req_auth "$COOKIE_JAR_NEW" GET "/api/auth/me"
+  assert_error_code 401 "UNAUTHORIZED" "session invalidated after DELETE /api/account"
+
+  req POST "/api/auth/login" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS_3\"}"
+  assert_error_code 401 "INVALID_CREDENTIALS" "deleted account can no longer sign in"
+
+  # ------------------------------------------------------------------ 14. Persisted Historical FX Snapshots
+
+  section "14. Persisted Historical FX Snapshots (fx_rate_snapshots + historical net-worth)"
+
+  HIST_PORT=$((PORT + 1))
+  HIST_BASE="http://127.0.0.1:${HIST_PORT}"
+  HIST_DIR="$TMP_DIR/hist_fx"
+  HIST_JAR="$TMP_DIR/hist.cookies"
+  mkdir -p "$HIST_DIR"
+
+  # Seed dated FX snapshots directly in PostgreSQL (including today's snapshot so server warms from DB offline)
+  psql -X -q -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$TEST_DB" <<'SQL'
+INSERT INTO fx_rate_snapshots (as_of, source, rates, fetched_at) VALUES
+  ('2026-01-01', 'Seeded Historical FX', '{"USD": 1.0, "EUR": 0.80}'::jsonb, now() - interval '60 days'),
+  ('2026-02-01', 'Seeded Historical FX', '{"USD": 1.0, "EUR": 1.00}'::jsonb, now() - interval '30 days'),
+  (CURRENT_DATE, 'Seeded Live FX', '{"USD": 1.0, "EUR": 0.50}'::jsonb, now())
+ON CONFLICT (as_of) DO UPDATE SET source = EXCLUDED.source, rates = EXCLUDED.rates, fetched_at = EXCLUDED.fetched_at;
+SQL
+
+  cat >"$HIST_DIR/application.conf" <<EOF
+database {
+  name = "$TEST_DB"
+  user = "$PGUSER"
+  password = "$PGPASSWORD"
+  host = "$PGHOST"
+  port = $PGPORT
+}
+server {
+  port = $HIST_PORT
+}
+fx {
+  provider = "auto"
+  cache_ttl_seconds = 3600
+  historical_backfill = false
+}
+EOF
+
+  (cd "$HIST_DIR" && PORT="$HIST_PORT" exec "$BACKEND_BIN" >"$HIST_DIR/server.log" 2>&1) &
+  HIST_PID=$!
+  waited=0
+  until curl --noproxy '*' -sf "${HIST_BASE}/api/health" >/dev/null 2>&1; do
+    waited=$((waited + 1))
+    [ "$waited" -ge 30 ] && break
+    sleep 0.3
+  done
+
+  ORIG_BASE_URL="$BASE_URL"
+  BASE_URL="$HIST_BASE"
+
+  req POST "/api/auth/login" -c "$HIST_JAR" -H "Content-Type: application/json" \
+    --data-raw "{\"username\":\"$BOB_USER\",\"password\":\"$BOB_PASS\"}"
+  assert_status 200 "sign in as bob on DB-backed FX server"
+
+  req_auth "$HIST_JAR" GET "/api/fx/rates"
+  assert_status 200 "GET /api/fx/rates warms from persisted DB snapshot"
+  assert_jq '.source == "Seeded Live FX" and .rates.EUR == 0.5' "DB-warmed FX snapshot returns persisted live rates"
+
+  req_auth "$HIST_JAR" PUT "/api/investor-profile" \
+    '{"capacity":{"timeHorizonYears":10,"emergencyFundMonths":6,"investableAmount":5000,"monthlyContribution":200,"currency":"USD"},"tolerance":{"experienceLevel":"intermediate","maxAcceptableLossPct":20,"marketDropReaction":"hold","esgPreference":false}}'
+  assert_status 200 "seed investor profile for bob"
+
+  req_auth "$HIST_JAR" POST "/api/assets" \
+    '{"kind":"asset","name":"Euro Savings","category":"bank_account","currency":"EUR","value":100,"valuedAt":"2026-01-15"}'
+  assert_status 201 "create EUR asset valued on 2026-01-15"
+  BOB_EUR_ID="$(jq -r '.id' "$BODY_FILE")"
+
+  req_auth "$HIST_JAR" POST "/api/assets/${BOB_EUR_ID}/valuations" \
+    '{"value":100,"valuedAt":"2026-02-15","note":"Feb check"}'
+  assert_status 201 "add valuation on 2026-02-15"
+
+  req_auth "$HIST_JAR" GET "/api/net-worth?currency=USD"
+  assert_status 200 "GET /api/net-worth with persisted historical FX snapshots"
+  assert_jq '.totalAssets == 200 and .fx.source == "Seeded Live FX" and (.history | length) == 2 and .history[0].date == "2026-01-15" and .history[0].assets == 125 and .history[1].date == "2026-02-15" and .history[1].assets == 100' \
+    "historical net-worth points convert using closest historical FX rate on or before each date"
+
+  kill "$HIST_PID" 2>/dev/null || true
+  wait "$HIST_PID" 2>/dev/null || true
+  BASE_URL="$ORIG_BASE_URL"
+fi
 
 # ------------------------------------------------------------------ Summary
 

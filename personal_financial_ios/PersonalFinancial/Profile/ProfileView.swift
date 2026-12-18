@@ -8,6 +8,12 @@ struct ProfileView: View {
     @State private var loadError: String?
     @State private var editing = false
     @State private var currencyError: String?
+    @State private var changingPassword = false
+    @State private var confirmingLogoutAll = false
+    @State private var deletingAccount = false
+    @State private var resendingVerification = false
+    @State private var securityBanner: String?
+    @State private var securityError: String?
 
     var body: some View {
         List {
@@ -57,12 +63,67 @@ struct ProfileView: View {
                 Section("Account") {
                     detailRow(icon: "person", label: "Signed in as", value: user.email.isEmpty ? user.name : user.email)
                     detailRow(icon: "person.text.rectangle", label: "User ID", value: user.id, monospaced: true)
+                    HStack(spacing: 12) {
+                        Image(systemName: user.emailVerified ? "checkmark.seal.fill" : "exclamationmark.shield")
+                            .font(.subheadline)
+                            .foregroundStyle(user.emailVerified ? Color.brand : Color.orange)
+                            .frame(width: 28, height: 28)
+                            .background((user.emailVerified ? Color.brand : Color.orange).opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Email verification")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(user.emailVerified ? "Verified" : "Not verified")
+                                .font(.subheadline.weight(.medium))
+                        }
+                    }
+                    if !user.emailVerified {
+                        Button {
+                            resendVerification()
+                        } label: {
+                            if resendingVerification {
+                                HStack(spacing: 8) { ProgressView(); Text("Sending verification email…") }
+                            } else {
+                                Label("Resend verification email", systemImage: "envelope.arrow.triangle.branch")
+                            }
+                        }
+                        .disabled(resendingVerification)
+                    }
                     Picker("Base currency", selection: currencyBinding) {
                         ForEach(supportedCurrencies, id: \.self) { Text($0).tag($0) }
                     }
-                    Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                }
+
+                Section("Security") {
+                    if let securityBanner {
+                        Label(securityBanner, systemImage: "checkmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.brand)
+                    }
+                    if let securityError {
+                        Label(securityError, systemImage: "exclamationmark.triangle")
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                    }
+                    Button("Change password", systemImage: "key") {
+                        changingPassword = true
+                    }
+                    Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") {
                         Task { await session.logout() }
                     }
+                    Button("Sign out everywhere", systemImage: "iphone.and.arrow.forward", role: .destructive) {
+                        confirmingLogoutAll = true
+                    }
+                }
+
+                Section {
+                    Button("Delete account", systemImage: "trash", role: .destructive) {
+                        deletingAccount = true
+                    }
+                } header: {
+                    Text("Danger Zone")
+                } footer: {
+                    Text("Permanently erases your account and all financial data across devices.")
                 }
             }
         }
@@ -90,6 +151,27 @@ struct ProfileView: View {
                 profile: session.profile,
                 initialEmail: session.user?.email ?? ""
             )
+        }
+        .sheet(isPresented: $changingPassword) {
+            ChangePasswordSheet()
+        }
+        .sheet(isPresented: $deletingAccount) {
+            DeleteAccountSheet()
+        }
+        .confirmationDialog("Sign out everywhere?", isPresented: $confirmingLogoutAll, titleVisibility: .visible) {
+            Button("Sign out all devices", role: .destructive) {
+                Task {
+                    securityError = nil
+                    do {
+                        try await session.logoutAll()
+                    } catch {
+                        securityError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This signs you out on every phone, tablet, computer, and browser where you are currently signed in.")
         }
         .alert("Couldn’t change the currency", isPresented: Binding(
             get: { currencyError != nil },
@@ -171,6 +253,21 @@ struct ProfileView: View {
                     Text(value)
                         .font(monospaced ? .caption.monospaced() : .subheadline.weight(.medium))
                 }
+            }
+        }
+    }
+
+    private func resendVerification() {
+        resendingVerification = true
+        securityError = nil
+        securityBanner = nil
+        Task {
+            defer { resendingVerification = false }
+            do {
+                try await session.resendVerification()
+                securityBanner = "Verification email sent. Check your inbox."
+            } catch {
+                securityError = (error as? APIError)?.errorDescription ?? error.localizedDescription
             }
         }
     }

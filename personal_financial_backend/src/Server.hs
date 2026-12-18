@@ -5,16 +5,18 @@ module Server (app, appWithoutLogging, appWithStatic, appWithStaticWithoutLoggin
 import Data.Text (Text)
 import Data.UUID (UUID)
 import Hasql.Pool (Pool)
-import Network.Wai.Middleware.RequestLogger (logStdout, logStdoutDev)
+import Network.Wai.Middleware.RequestLogger (logStdout)
 import Servant
 
 import Api
 import ApiDocs (DocsAPI, apiSpec)
 import ApiError (errorFormatters, jsonErrorMiddleware)
 import AuthController
+import EmailService (EmailEnv)
 import EquityController (analyzeDefaultEquitiesHandler, analyzeEquityHandler)
 import EquityService (EquityEnv)
 import ExpenseController
+import FxService (FxEnv)
 import HoldingController
 import InvestorProfileController
 import NetWorthController
@@ -30,35 +32,32 @@ type FullAPI = DocsAPI :<|> API
 fullApi :: Proxy FullAPI
 fullApi = Proxy
 
-app :: SessionConfig -> EquityEnv -> Pool -> Application
+app :: SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
 app = appWithStatic Nothing
 
-appWithoutLogging :: SessionConfig -> EquityEnv -> Pool -> Application
+appWithoutLogging :: SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
 appWithoutLogging = appWithStaticWithoutLogging Nothing
 
-appWithStatic :: Maybe FilePath -> SessionConfig -> EquityEnv -> Pool -> Application
-appWithStatic mStaticDir cfg equityEnv pool =
-  logger (appWithStaticWithoutLogging mStaticDir cfg equityEnv pool)
-  where
-    logger = case mStaticDir of
-      Just _ -> logStdout
-      Nothing -> logStdoutDev
+appWithStatic :: Maybe FilePath -> SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
+appWithStatic mStaticDir cfg authCfg emailEnv equityEnv fxEnv pool =
+  logStdout (appWithStaticWithoutLogging mStaticDir cfg authCfg emailEnv equityEnv fxEnv pool)
 
-appWithStaticWithoutLogging :: Maybe FilePath -> SessionConfig -> EquityEnv -> Pool -> Application
-appWithStaticWithoutLogging mStaticDir cfg equityEnv pool =
+appWithStaticWithoutLogging :: Maybe FilePath -> SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Application
+appWithStaticWithoutLogging mStaticDir cfg authCfg emailEnv equityEnv fxEnv pool =
   spaMiddleware mStaticDir $
     jsonErrorMiddleware $
       serveWithContext
         fullApi
         (authHandler pool :. errorFormatters :. EmptyContext)
-        (pure apiSpec :<|> server cfg equityEnv pool)
+        (pure apiSpec :<|> server cfg authCfg emailEnv equityEnv fxEnv pool)
 
 -- | Same order as the @:<|>@ chains in Api. Session-protected handlers get the
 -- 'CurrentUser'; data handlers take its id as the owner.
-server :: SessionConfig -> EquityEnv -> Pool -> Server API
-server cfg equityEnv pool =
+server :: SessionConfig -> AuthConfig -> EmailEnv -> EquityEnv -> FxEnv -> Pool -> Server API
+server cfg authCfg emailEnv equityEnv fxEnv pool =
   pure (Health "ok")
     :<|> authServer
+    :<|> accountServer
     :<|> profileServer
     :<|> assetsServer
     :<|> expensesServer
@@ -80,7 +79,23 @@ server cfg equityEnv pool =
     gate = requireCurrentInvestorProfile pool
 
     authServer :: Server AuthAPI
-    authServer = loginHandler pool cfg :<|> logoutHandler pool cfg :<|> meHandler
+    authServer =
+      authConfigHandler authCfg
+        :<|> loginHandler pool cfg authCfg
+        :<|> registerHandler pool cfg authCfg emailEnv
+        :<|> verifyEmailHandler pool
+        :<|> resendVerificationHandler pool authCfg emailEnv
+        :<|> forgotPasswordHandler pool authCfg emailEnv
+        :<|> resetPasswordHandler pool emailEnv
+        :<|> changePasswordHandler pool cfg emailEnv
+        :<|> logoutHandler pool cfg
+        :<|> logoutAllHandler pool cfg
+        :<|> meHandler
+
+    accountServer :: CurrentUser -> Server AccountAPI
+    accountServer cu =
+      requestDeleteConfirmationHandler pool authCfg cu
+        :<|> deleteAccountHandler pool cfg cu
 
     profileServer :: CurrentUser -> Server ProfileAPI
     profileServer cu =
@@ -132,10 +147,10 @@ server cfg equityEnv pool =
     allValuationsServer cu = listAllValuationsHandler pool cu.userId
 
     fxServer :: CurrentUser -> Server FxAPI
-    fxServer _ = fxRatesHandler
+    fxServer _ = fxRatesHandler fxEnv
 
     netWorthServer :: CurrentUser -> Server NetWorthAPI
-    netWorthServer cu = netWorthHandler pool cu.userId
+    netWorthServer cu = netWorthHandler fxEnv pool cu.userId
 
     investorProfileServer :: CurrentUser -> Server InvestorProfileAPI
     investorProfileServer cu =
@@ -161,7 +176,7 @@ server cfg equityEnv pool =
         :<|> (\i r -> gate o >> updateProductHandler pool o i r)
         :<|> (\i r -> gate o >> patchProductHandler pool o i r)
         :<|> deleteProductHandler pool o
-        :<|> productPricesHandler pool o
+        :<|> productPricesHandler fxEnv pool o
       where
         o = cu.userId
 
@@ -193,9 +208,9 @@ server cfg equityEnv pool =
     nudgesServer cu =
       getDashboardHandler pool o
         :<|> upsertGoalHandler pool o
-        :<|> analyzeNudgesHandler pool o
+        :<|> analyzeNudgesHandler fxEnv pool o
         :<|> listHistoryHandler pool o
-        :<|> resolveNudgeHandler pool o
+        :<|> resolveNudgeHandler fxEnv pool o
       where
         o = cu.userId
 

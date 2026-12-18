@@ -15,12 +15,15 @@ export class ApiError extends Error {
   readonly status: number | undefined
   /** The backend's `errorCode` (e.g. `INVESTOR_PROFILE_REQUIRED`), when it sent one. */
   readonly code: string | undefined
+  /** Field-level validation messages when the backend returns `VALIDATION_FAILED`. */
+  readonly fields: Record<string, string> | undefined
 
-  constructor(message: string, status?: number, code?: string) {
+  constructor(message: string, status?: number, code?: string, fields?: Record<string, string>) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.fields = fields
   }
 }
 
@@ -48,6 +51,7 @@ export function toApiError(error: unknown): ApiError {
       fieldText ? `${message} ${fieldText}` : message,
       error.response?.status,
       data?.errorCode,
+      fields,
     )
   }
   return new ApiError(error instanceof Error ? error.message : 'Unexpected error')

@@ -29,6 +29,12 @@ PORT=4013 stack exec wanaka-personal-financial-backend          # another port
 stack exec wanaka-personal-financial-backend -- --openapi > openapi.json   # dump the OpenAPI spec, no DB needed
 stack exec wanaka-personal-financial-backend -- user add <username>        # create a user (password asked twice, not echoed;
 stack exec wanaka-personal-financial-backend -- user password <username>   # or the first line of stdin when piped)
+stack exec wanaka-personal-financial-backend -- invite create [--uses N] [--days D] [--note TEXT] [--code CODE]
+stack exec wanaka-personal-financial-backend -- invite send <email> [--uses N] [--days D] [--note TEXT] [--code CODE]
+stack exec wanaka-personal-financial-backend -- invite list
+stack exec wanaka-personal-financial-backend -- invite revoke <code>
+stack exec wanaka-personal-financial-backend -- fx snapshot
+stack exec wanaka-personal-financial-backend -- fx backfill --from YYYY-MM-DD --to YYYY-MM-DD
 ```
 
 Setup (once):
@@ -40,7 +46,7 @@ cp application.conf.example application.conf          # then set the DB user/pas
 ../scripts/migrate_from_microservices.sh              # optional: import users, profiles and financial data from the old DBs
 ```
 
-`application.conf` (configurator format, git-ignored): `database { name user password host port }` (required), `server { port }` (default 4000; `PORT` env var overrides), `session { ttl_minutes remember_days secure_cookie }` (defaults 60 / 30 / false).
+`application.conf` (configurator format, git-ignored): `database { name user password host port }` (required), `server { port }` (default 4000; `PORT` env var overrides), `session { ttl_minutes remember_days secure_cookie }` (defaults 60 / 30 / false), `fx { provider provider_url cache_ttl_seconds retry_backoff_seconds timeout_seconds }` (defaults `auto` / none / 3600 / 60 / 8; `FX_*` env vars override).
 
 ## Structure
 
@@ -48,14 +54,16 @@ cp application.conf.example application.conf          # then set the DB user/pas
 app/
   Main.hs                 CLI (--openapi, user add/password), config, hasql pool (lazy connections), warp
 src/
-  Server.hs               logStdoutDev → jsonErrorMiddleware → serveWithContext (session authHandler, errorFormatters)
+  Server.hs               logStdout → jsonErrorMiddleware → serveWithContext (session authHandler, errorFormatters)
   api/Api.hs              the Servant API type (all routes, under /api)
   api/ApiDocs.hs          OpenAPI 3 (servant-openapi3): operationIds/summaries, default ApiError response
   auth/Session.hs         cookie sessions: token generation/hashing, Set-Cookie values, AuthProtect "session" handler
   auth/Password.hs        bcrypt (crypton) hash / verify, constant-ish time for unknown users
   controller/             AuthController, ProfileController, NetWorthController (+ FX), InvestorProfileController, and from wanaka_financial:
                           HoldingController (assets, debts, valuations), ExpenseController, PreferenceController, DbRun
-  domain/Fx.hs            sample exchange rates (per USD), re-basing, conversion factor
+  domain/Fx.hs            exchange-rate snapshot re-basing, conversion factor, offline fallback rates
+  fx/FxClient.hs          live FX HTTP providers (ExchangeRate-API, Currency API, Frankfurter, custom URL)
+  fx/FxService.hs         single-flight TTL cache, stale-cache resilience, and offline fallback
   domain/NetWorth.hs      pure net-worth aggregation (port of wanaka_bff's WanakaBff.NetWorth)
   domain/InvestorScoring.hs  risk scoring (port of wanaka_investor_profile's Domain.Scoring)
   domain/InvestorProfilePolicy.hs  the yearly-review rule: Standing (Missing | Expired due | Current due), reviewDueAt
@@ -139,7 +147,7 @@ Verify changes with:
 
 ## Known gaps
 
-- FX rates are fixed samples (`Fx.perUsd`); historical net-worth points use today's rates.
+- Historical net-worth points use the closest persisted daily FX snapshot on or before each date (`fx_rate_snapshots`), with optional bounded historical backfill.
 - No rate limiting on `/api/auth/login` (bcrypt cost 12 slows guessing, but add a limiter before exposing it publicly).
-- Sessions have a fixed expiry (no sliding renewal); no "sign out everywhere" endpoint (delete the user's `sessions` rows).
+- Sessions have a fixed expiry (no sliding renewal); "sign out everywhere" (`POST /api/auth/logout-all`) revokes all `sessions` rows for the user (also triggered automatically on password change/reset).
 - No CORS: the app is expected on the same origin (Vite proxy in dev; serve the built SPA from the same host in production).

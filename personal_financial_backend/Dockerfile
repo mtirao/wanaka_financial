@@ -14,7 +14,7 @@ WORKDIR /build
 
 # 1) Build dependencies first so they stay cached across app/frontend changes
 COPY stack.yaml stack.yaml.lock* package.yaml ./
-RUN mkdir -p app src/api src/auth src/controller src/db src/domain src/dto src/equity test \
+RUN mkdir -p app src/api src/auth src/controller src/db src/domain src/dto src/email src/equity src/fx test \
     && printf 'module Main where\nmain :: IO ()\nmain = pure ()\n' > app/Main.hs \
     && printf 'module Main where\nmain :: IO ()\nmain = pure ()\n' > test/Spec.hs \
     && stack build --only-dependencies --no-terminal \

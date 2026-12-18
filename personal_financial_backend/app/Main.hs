@@ -1,15 +1,20 @@
 module Main where
 
 import Control.Exception (bracket_)
+import Crypto.Random (getRandomBytes)
+import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.Char (toLower)
 import qualified Data.Configurator as C
 import qualified Data.Configurator.Types as C
+import Data.Int (Int32)
+import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import Data.Text (Text, pack)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
-import Data.Time (getCurrentTime)
+import Data.Time (Day, UTCTime, addUTCTime, getCurrentTime)
+import Data.Time.Format.ISO8601 (iso8601ParseM)
 import qualified Data.UUID as UUID
 import Data.UUID.V4 (nextRandom)
 import qualified Hasql.Connection.Setting as Setting
@@ -18,18 +23,26 @@ import qualified Hasql.Pool as P
 import qualified Hasql.Pool.Config as PoolConfig
 import Network.HTTP.Client.TLS (newTlsManager)
 import Network.Wai.Handler.Warp (run)
+import Rel8 (Result)
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (die)
 import System.IO (hFlush, hGetEcho, hIsTerminalDevice, hPutStrLn, hSetEcho, stderr, stdin, stdout)
 import Text.Read (readMaybe)
 
+import AccountRepo (insertInviteCode, listInviteCodes, revokeInviteCode)
 import ApiDocs (apiSpecJson)
+import AuthController (AuthConfig (..), defaultAuthConfig)
+import AuthDTO (parseRegistrationMode)
 import DbError (DbFailure (..), classifyDbError)
+import EmailService (EmailConfig (..), EmailProvider (..), defaultEmailConfig, newEmailEnv, parseEmailProvider, sendInviteEmail)
 import EquityService (EquityConfig (..), defaultEquityConfig, newEquityEnv)
+import FxClient (parseFxProvider)
+import FxService (FxConfig (..), backfillDateRange, defaultFxConfig, newFxEnv, syncTodaySnapshot)
+import Fx (FxSnapshot (..))
 import Password (hashPassword)
 import Server (appWithStatic)
 import Session (SessionConfig (..))
-import Tables (User (..))
+import Tables (InviteCode (..), User (..))
 import UserRepo (insertUser, setPasswordHash)
 
 data DbConfig = DbConfig
@@ -170,20 +183,103 @@ makeEquityConfig conf = do
       , aiApiKeyEnv = aiKeyEnvVal
       }
 
+makeFxConfig :: C.Config -> IO FxConfig
+makeFxConfig conf = do
+  let d = defaultFxConfig
+  confProvider <- C.lookupDefault ("auto" :: Text) conf "fx.provider"
+  confUrl <- C.lookup conf "fx.provider_url" :: IO (Maybe Text)
+  confTtl <- C.lookupDefault d.cacheTtlSeconds conf "fx.cache_ttl_seconds"
+  confBackoff <- C.lookupDefault d.retryBackoffSeconds conf "fx.retry_backoff_seconds"
+  confTimeout <- C.lookupDefault d.timeoutSeconds conf "fx.timeout_seconds"
+  confBackfill <- C.lookupDefault d.historicalBackfill conf "fx.historical_backfill"
+  confMaxBackfill <- C.lookupDefault d.maxBackfillPerRequest conf "fx.max_backfill_per_request"
+
+  providerName <- maybe confProvider pack <$> lookupNonEmptyEnv "FX_PROVIDER"
+  envUrl <- fmap pack <$> lookupNonEmptyEnv "FX_PROVIDER_URL"
+  ttlSecs <- fromMaybe confTtl . (>>= readMaybe) <$> lookupNonEmptyEnv "FX_CACHE_TTL_SECONDS"
+  backoffSecs <- fromMaybe confBackoff . (>>= readMaybe) <$> lookupNonEmptyEnv "FX_RETRY_BACKOFF_SECONDS"
+  timeoutSecs <- fromMaybe confTimeout . (>>= readMaybe) <$> lookupNonEmptyEnv "FX_TIMEOUT_SECONDS"
+  backfillEnabled <- fromMaybe confBackfill . (>>= parseBool) <$> lookupNonEmptyEnv "FX_HISTORICAL_BACKFILL"
+  maxBackfill <- fromMaybe confMaxBackfill . (>>= readMaybe) <$> lookupNonEmptyEnv "FX_MAX_BACKFILL_PER_REQUEST"
+  let resolvedUrl = case envUrl of
+        Just u -> Just u
+        Nothing -> confUrl
+  pure
+    d
+      { fxProvider = parseFxProvider providerName resolvedUrl
+      , cacheTtlSeconds = max 0 ttlSecs
+      , retryBackoffSeconds = max 0 backoffSecs
+      , timeoutSeconds = max 1 timeoutSecs
+      , historicalBackfill = backfillEnabled
+      , maxBackfillPerRequest = max 0 maxBackfill
+      }
+
+makeAuthConfig :: C.Config -> IO AuthConfig
+makeAuthConfig conf = do
+  let d = defaultAuthConfig
+  confMode <- C.lookupDefault ("invite" :: Text) conf "auth.registration_mode"
+  confVerify <- C.lookupDefault d.requireEmailVerification conf "auth.require_email_verification"
+  modeStr <- maybe confMode pack <$> lookupNonEmptyEnv "AUTH_REGISTRATION_MODE"
+  reqVerify <- fromMaybe confVerify . (>>= parseBool) <$> lookupNonEmptyEnv "AUTH_REQUIRE_EMAIL_VERIFICATION"
+  pure
+    d
+      { registrationMode = parseRegistrationMode modeStr
+      , requireEmailVerification = reqVerify
+      }
+
+makeEmailConfig :: C.Config -> IO EmailConfig
+makeEmailConfig conf = do
+  let d = defaultEmailConfig
+  confProvider <- C.lookupDefault ("log" :: Text) conf "email.provider"
+  confFrom <- C.lookupDefault d.fromAddress conf "email.from"
+  confApiKeyEnv <- C.lookup conf "email.api_key_env" :: IO (Maybe Text)
+  confBaseUrl <- C.lookupDefault d.appBaseUrl conf "email.app_base_url"
+  confTimeout <- C.lookupDefault d.timeoutSeconds conf "email.timeout_seconds"
+
+  providerStr <- maybe confProvider pack <$> lookupNonEmptyEnv "EMAIL_PROVIDER"
+  let provider = parseEmailProvider providerStr
+      defaultKeyEnv = case provider of
+        EmailProviderPostmark -> "POSTMARK_SERVER_TOKEN"
+        _ -> "RESEND_API_KEY"
+  fromAddr <- maybe confFrom pack <$> lookupNonEmptyEnv "EMAIL_FROM"
+  envKeyEnv <- fmap pack <$> lookupNonEmptyEnv "EMAIL_API_KEY_ENV"
+  baseUrl <- maybe confBaseUrl pack <$> lookupNonEmptyEnv "APP_BASE_URL"
+  timeoutSecs <- fromMaybe confTimeout . (>>= readMaybe) <$> lookupNonEmptyEnv "EMAIL_TIMEOUT_SECONDS"
+  pure
+    d
+      { emailProvider = provider
+      , fromAddress = fromAddr
+      , apiKeyEnv = fromMaybe (fromMaybe defaultKeyEnv confApiKeyEnv) envKeyEnv
+      , appBaseUrl = baseUrl
+      , timeoutSeconds = max 1 timeoutSecs
+      }
+
 main :: IO ()
 main =
   getArgs >>= \case
     ["--openapi"] -> BL.putStrLn apiSpecJson
     ["user", "add", name] -> withPool $ \pool -> addUser pool (pack name)
     ["user", "password", name] -> withPool $ \pool -> changePassword pool (pack name)
+    ("invite" : "create" : rest) -> withPool $ \pool -> createInviteCmd pool rest
+    ("invite" : "send" : email : rest) -> withPoolAndConf $ \conf pool -> sendInviteCmd conf pool (pack email) rest
+    ["invite", "list"] -> withPool listInvitesCmd
+    ["invite", "revoke", code] -> withPool $ \pool -> revokeInviteCmd pool (pack code)
+    ["fx", "snapshot"] -> withPoolAndConf fxSnapshotCmd
+    ("fx" : "backfill" : rest) -> withPoolAndConf $ \conf pool -> fxBackfillCmd conf pool rest
     [] -> runServer
     _ ->
       die . unlines $
         [ "Usage:"
-        , "  wanaka-personal-financial                         run the server"
-        , "  wanaka-personal-financial --openapi               print the OpenAPI spec"
-        , "  wanaka-personal-financial user add <username>     create a user (asks for the password)"
-        , "  wanaka-personal-financial user password <username> change a user's password"
+        , "  wanaka-personal-financial-backend                                          run the server"
+        , "  wanaka-personal-financial-backend --openapi                                print the OpenAPI spec"
+        , "  wanaka-personal-financial-backend user add <username>                      create a user (asks for the password)"
+        , "  wanaka-personal-financial-backend user password <username>                 change a user's password"
+        , "  wanaka-personal-financial-backend invite create [--uses N] [--days D] [--note TEXT] [--code CODE]"
+        , "  wanaka-personal-financial-backend invite send <email> [--uses N] [--days D] [--note TEXT] [--code CODE]"
+        , "  wanaka-personal-financial-backend invite list                              list beta invite codes"
+        , "  wanaka-personal-financial-backend invite revoke <code>                     revoke an invite code"
+        , "  wanaka-personal-financial-backend fx snapshot                              fetch and persist today's FX rates"
+        , "  wanaka-personal-financial-backend fx backfill --from YYYY-MM-DD --to YYYY-MM-DD"
         ]
 
 -- | Optional so containerized deployments can configure everything via env vars.
@@ -214,9 +310,13 @@ acquirePool loadedConf =
           ]
 
 withPool :: (P.Pool -> IO ()) -> IO ()
-withPool action = do
-  pool <- loadConfig >>= acquirePool
-  action pool
+withPool action = withPoolAndConf (\_ pool -> action pool)
+
+withPoolAndConf :: (C.Config -> P.Pool -> IO ()) -> IO ()
+withPoolAndConf action = do
+  conf <- loadConfig
+  pool <- acquirePool conf
+  action conf pool
   P.release pool
 
 runServer :: IO ()
@@ -224,9 +324,14 @@ runServer = do
   loadedConf <- loadConfig
   pool <- acquirePool loadedConf
   sessionConf <- makeSessionConfig loadedConf
+  authConf <- makeAuthConfig loadedConf
+  emailConf <- makeEmailConfig loadedConf
   equityConf <- makeEquityConfig loadedConf
+  fxConf <- makeFxConfig loadedConf
   tlsManager <- newTlsManager
+  emailEnv <- newEmailEnv tlsManager emailConf
   equityEnv <- newEquityEnv tlsManager equityConf
+  fxEnv <- newFxEnv pool tlsManager fxConf
   confPort <- C.lookupDefault (4000 :: Int) loadedConf "server.port"
   confStaticDir <- C.lookup loadedConf "server.static_dir" :: IO (Maybe FilePath)
   -- PORT and STATIC_DIR override application.conf (e.g. Cloud Run sets PORT=8080)
@@ -239,7 +344,7 @@ runServer = do
     "Starting wanaka-personal-financial-backend on port "
       ++ show port
       ++ maybe "" (\d -> " (serving SPA from " ++ d ++ ")") staticDir
-  run port (appWithStatic staticDir sessionConf equityEnv pool)
+  run port (appWithStatic staticDir sessionConf authConf emailEnv equityEnv fxEnv pool)
 
 -- ------------------------------------------------------------- user admin
 
@@ -249,7 +354,7 @@ addUser pool name = do
   hash <- hashPassword password
   uid <- UUID.toText <$> nextRandom
   now <- getCurrentTime
-  insertUser User{userId = uid, username = T.strip name, passwordHash = hash, status = "enabled", createdAt = now} pool >>= \case
+  insertUser User{userId = uid, username = T.strip name, passwordHash = hash, status = "enabled", emailVerifiedAt = Just now, createdAt = now} pool >>= \case
     Left e
       | classifyDbError e == UniqueViolation -> die ("A user named " ++ T.unpack name ++ " already exists (usernames ignore case).")
       | otherwise -> die ("Could not create the user: " ++ show (classifyDbError e) ++ " (is the database reachable and db/schema.sql applied?)")
@@ -283,3 +388,189 @@ readNewPassword = do
     line <- bracket_ (hSetEcho stdin False) (hSetEcho stdin echo) TIO.getLine
     hPutStrLn stderr ""
     pure line
+
+-- ---------------------------------------------------------- invite admin
+
+data InviteOpts = InviteOpts
+  { optUses :: Int32
+  , optDays :: Maybe Int
+  , optNote :: Maybe Text
+  , optCode :: Maybe Text
+  }
+
+parseInviteOpts :: [String] -> Either String InviteOpts
+parseInviteOpts = go (InviteOpts 1 Nothing Nothing Nothing)
+ where
+  go acc [] = Right acc
+  go acc ("--uses" : n : rest) = case readMaybe n of
+    Just k | k >= 1 -> go acc{optUses = fromIntegral (k :: Int)} rest
+    _ -> Left "--uses must be a positive integer"
+  go acc ("--days" : d : rest) = case readMaybe d of
+    Just k | k >= 1 -> go acc{optDays = Just k} rest
+    _ -> Left "--days must be a positive integer"
+  go acc ("--note" : txt : rest) =
+    let s = T.strip (pack txt)
+     in go acc{optNote = if T.null s then Nothing else Just s} rest
+  go acc ("--code" : c : rest) =
+    let s = T.strip (pack c)
+     in if T.length s >= 4 && T.length s <= 64
+          then go acc{optCode = Just s} rest
+          else Left "--code must be between 4 and 64 characters"
+  go _ (flag : _) = Left ("Unknown option: " ++ flag)
+
+generateReadableInviteCode :: IO Text
+generateReadableInviteCode = do
+  let alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+      n = length alphabet
+  bs <- getRandomBytes 8 :: IO BS.ByteString
+  let chars = [alphabet !! (fromIntegral b `mod` n) | b <- BS.unpack bs]
+      (p1, p2) = splitAt 4 chars
+  pure (pack ("WNK-" ++ p1 ++ "-" ++ p2))
+
+createInviteCmd :: P.Pool -> [String] -> IO ()
+createInviteCmd pool args =
+  case parseInviteOpts args of
+    Left err -> die ("Invalid invite options: " ++ err)
+    Right opts -> do
+      code <- maybe generateReadableInviteCode pure opts.optCode
+      now <- getCurrentTime
+      let expAt = fmap (\d -> addUTCTime (fromIntegral d * 86400) now) opts.optDays
+          row =
+            InviteCode
+              { code = code
+              , maxUses = opts.optUses
+              , usesCount = 0
+              , expiresAt = expAt
+              , revokedAt = Nothing
+              , note = opts.optNote
+              , createdBy = Nothing
+              , createdAt = now
+              }
+      insertInviteCode row pool >>= \case
+        Left e
+          | classifyDbError e == UniqueViolation -> die ("Invite code already exists: " ++ T.unpack code)
+          | otherwise -> die ("Could not create invite code: " ++ show (classifyDbError e))
+        Right () -> putStrLn (T.unpack code)
+
+sendInviteCmd :: C.Config -> P.Pool -> Text -> [String] -> IO ()
+sendInviteCmd conf pool rawEmail args = do
+  let recipient = T.strip rawEmail
+  case T.splitOn "@" recipient of
+    [localPart, domainPart]
+      | not (T.null localPart)
+          && T.isInfixOf "." domainPart
+          && not (T.any (<= ' ') recipient) ->
+          pure ()
+    _ -> die ("Invalid recipient email address: " ++ T.unpack recipient)
+  opts <- either (\e -> die ("Invalid invite options: " ++ e)) pure (parseInviteOpts args)
+  code <- maybe generateReadableInviteCode pure opts.optCode
+  now <- getCurrentTime
+  let expAt = fmap (\d -> addUTCTime (fromIntegral d * 86400) now) opts.optDays
+      effectiveNote = Just (fromMaybe ("Invited " <> recipient) opts.optNote)
+      row =
+        InviteCode
+          { code = code
+          , maxUses = opts.optUses
+          , usesCount = 0
+          , expiresAt = expAt
+          , revokedAt = Nothing
+          , note = effectiveNote
+          , createdBy = Nothing
+          , createdAt = now
+          }
+  insertInviteCode row pool >>= \case
+    Left e
+      | classifyDbError e == UniqueViolation -> die ("Invite code already exists: " ++ T.unpack code)
+      | otherwise -> die ("Could not create invite code: " ++ show (classifyDbError e))
+    Right () -> pure ()
+  emailConf <- makeEmailConfig conf
+  tlsManager <- newTlsManager
+  emailEnv <- newEmailEnv tlsManager emailConf
+  sendInviteEmail emailEnv recipient code opts.optDays >>= \case
+    Right () ->
+      putStrLn ("Created invite " ++ T.unpack code ++ " and sent invitation email to " ++ T.unpack recipient)
+    Left err ->
+      die ("Created invite " ++ T.unpack code ++ ", but failed to send email: " ++ T.unpack err)
+
+listInvitesCmd :: P.Pool -> IO ()
+listInvitesCmd pool = do
+  now <- getCurrentTime
+  listInviteCodes pool >>= \case
+    Left e -> die ("Could not list invite codes: " ++ show (classifyDbError e))
+    Right [] -> putStrLn "No invite codes."
+    Right rows -> mapM_ (putStrLn . formatInvite now) rows
+ where
+  formatInvite :: UTCTime -> InviteCode Result -> String
+  formatInvite now r =
+    let status
+          | maybe False (const True) r.revokedAt = "revoked"
+          | maybe False (<= now) r.expiresAt = "expired"
+          | r.usesCount >= r.maxUses = "exhausted"
+          | otherwise = "active"
+        notePart = maybe "" (\n -> "  note=" ++ T.unpack n) r.note
+     in T.unpack r.code
+          ++ "  [" ++ status ++ "]"
+          ++ "  uses=" ++ show r.usesCount ++ "/" ++ show r.maxUses
+          ++ notePart
+
+revokeInviteCmd :: P.Pool -> Text -> IO ()
+revokeInviteCmd pool code = do
+  now <- getCurrentTime
+  revokeInviteCode code now pool >>= \case
+    Left e -> die ("Could not revoke invite code: " ++ show (classifyDbError e))
+    Right [] -> die ("No active invite code matching " ++ T.unpack code)
+    Right (c : _) -> putStrLn ("Revoked invite code " ++ T.unpack c)
+
+-- -------------------------------------------------------------- FX admin
+
+fxSnapshotCmd :: C.Config -> P.Pool -> IO ()
+fxSnapshotCmd conf pool = do
+  fxConf <- makeFxConfig conf
+  tlsManager <- newTlsManager
+  fxEnv <- newFxEnv pool tlsManager fxConf
+  syncTodaySnapshot fxEnv >>= \case
+    Left err -> die ("Could not sync FX snapshot: " ++ T.unpack err)
+    Right snap ->
+      putStrLn $
+        "Persisted FX snapshot for "
+          ++ show snap.asOf
+          ++ " from "
+          ++ T.unpack snap.source
+          ++ " ("
+          ++ show (Map.size snap.perUsdRates)
+          ++ " currencies)"
+
+fxBackfillCmd :: C.Config -> P.Pool -> [String] -> IO ()
+fxBackfillCmd conf pool args = do
+  (fromDay, toDay) <- parseBackfillArgs args
+  if fromDay > toDay
+    then die "--from date must be on or before --to date"
+    else do
+      fxConf <- makeFxConfig conf
+      tlsManager <- newTlsManager
+      fxEnv <- newFxEnv pool tlsManager fxConf
+      (fetched, skipped, failed) <- backfillDateRange fxEnv fromDay toDay
+      putStrLn $
+        "FX backfill "
+          ++ show fromDay
+          ++ " .. "
+          ++ show toDay
+          ++ ": fetched="
+          ++ show fetched
+          ++ ", skipped="
+          ++ show skipped
+          ++ ", failed="
+          ++ show failed
+ where
+  parseBackfillArgs :: [String] -> IO (Day, Day)
+  parseBackfillArgs = go Nothing Nothing
+   where
+    go (Just f) (Just t) [] = pure (f, t)
+    go _ _ [] = die "Usage: wanaka-personal-financial-backend fx backfill --from YYYY-MM-DD --to YYYY-MM-DD"
+    go _ mT ("--from" : s : rest) = case iso8601ParseM s of
+      Just d -> go (Just d) mT rest
+      Nothing -> die ("Invalid --from date (expected YYYY-MM-DD): " ++ s)
+    go mF _ ("--to" : s : rest) = case iso8601ParseM s of
+      Just d -> go mF (Just d) rest
+      Nothing -> die ("Invalid --to date (expected YYYY-MM-DD): " ++ s)
+    go _ _ (flag : _) = die ("Unknown fx backfill option: " ++ flag)

@@ -2,8 +2,12 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import { AppLayout } from '@/components/AppLayout'
 import { AssetDetailPage } from '@/features/assets/AssetDetailPage'
 import { HoldingsPage } from '@/features/assets/HoldingsPage'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { RegisterPage } from '@/features/auth/RegisterPage'
+import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { GuestOnly, RequireAuth } from '@/features/auth/RouteGuards'
+import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { ExpensesPage } from '@/features/expenses/ExpensesPage'
 import { HomePage } from '@/features/home/HomePage'
 import { InvestorProfilePage } from '@/features/investor-profile/InvestorProfilePage'
@@ -15,9 +19,15 @@ import { ShoppingPage } from '@/features/shopping/ShoppingPage'
 
 const router = createBrowserRouter([
   { path: '/', element: <HomePage /> },
+  { path: '/verify-email', element: <VerifyEmailPage /> },
   {
     element: <GuestOnly />,
-    children: [{ path: '/login', element: <LoginPage /> }],
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/register', element: <RegisterPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+    ],
   },
   {
     element: <RequireAuth />,

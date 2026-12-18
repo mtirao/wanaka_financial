@@ -4,12 +4,17 @@ import type { AuthApi } from './api'
 import type { User } from './types'
 
 /**
- * In-browser stand-in for the backend's /auth endpoints, so the UI can be developed without it.
- * Demo credentials: demo@example.com / password123
+ * In-browser stand-in for the backend's /auth & /account endpoints.
+ * Demo credentials: demo@example.com / password123 (invite code: DEMO-INVITE)
  */
 const STORAGE_KEY = 'pf.mockSession'
-const DEMO_USER: User = { id: 'u_demo', email: 'demo@example.com', name: 'Demo User' }
-const DEMO_PASSWORD = 'password123'
+let mockUser: User = {
+  id: 'u_demo',
+  email: 'demo@example.com',
+  name: 'Demo User',
+  emailVerified: true,
+}
+let mockPassword = 'password123'
 
 function readSession(): User | null {
   try {
@@ -20,15 +25,77 @@ function readSession(): User | null {
   }
 }
 
+function clearSession() {
+  localStorage.removeItem(STORAGE_KEY)
+  sessionStorage.removeItem(STORAGE_KEY)
+}
+
 export const mockAuthApi: AuthApi = {
+  async config() {
+    await delay(100)
+    return { registrationMode: 'invite', emailVerificationRequired: false }
+  },
+
   async login({ username, password, rememberMe }) {
-    await delay(700)
-    if (username.toLowerCase() !== DEMO_USER.email || password !== DEMO_PASSWORD) {
+    await delay(400)
+    if (username.toLowerCase() !== mockUser.email.toLowerCase() || password !== mockPassword) {
       throw new ApiError('Incorrect username or password', 401)
     }
     const storage = rememberMe ? localStorage : sessionStorage
-    storage.setItem(STORAGE_KEY, JSON.stringify(DEMO_USER))
-    return DEMO_USER
+    storage.setItem(STORAGE_KEY, JSON.stringify(mockUser))
+    return mockUser
+  },
+
+  async register({ email, password, inviteCode, rememberMe }) {
+    await delay(400)
+    if (!inviteCode || inviteCode.trim().toUpperCase() !== 'DEMO-INVITE') {
+      throw new ApiError('Invalid, expired, or already used invite code', 422, 'VALIDATION_FAILED', {
+        inviteCode: 'Invalid, expired, or already used invite code',
+      })
+    }
+    mockUser = {
+      id: `u_${Date.now()}`,
+      email: email.trim().toLowerCase(),
+      name: email.split('@')[0] || 'User',
+      emailVerified: false,
+    }
+    mockPassword = password
+    const storage = rememberMe ? localStorage : sessionStorage
+    storage.setItem(STORAGE_KEY, JSON.stringify(mockUser))
+    return { user: mockUser, emailVerificationRequired: false, signedIn: true }
+  },
+
+  async verifyEmail(token) {
+    await delay(250)
+    if (!token.trim()) throw new ApiError('Invalid or expired verification link.', 400)
+    mockUser = { ...mockUser, emailVerified: true }
+    if (readSession()) localStorage.setItem(STORAGE_KEY, JSON.stringify(mockUser))
+  },
+
+  async resendVerification() {
+    await delay(250)
+  },
+
+  async forgotPassword() {
+    await delay(300)
+  },
+
+  async resetPassword(token, newPassword) {
+    await delay(300)
+    if (!token.trim()) throw new ApiError('Invalid or expired reset link.', 400)
+    mockPassword = newPassword
+    clearSession()
+  },
+
+  async changePassword(currentPassword, newPassword) {
+    await delay(300)
+    if (currentPassword !== mockPassword) {
+      throw new ApiError('Some fields are invalid.', 422, 'VALIDATION_FAILED', {
+        currentPassword: 'Current password is incorrect',
+      })
+    }
+    mockPassword = newPassword
+    clearSession()
   },
 
   async me() {
@@ -38,7 +105,21 @@ export const mockAuthApi: AuthApi = {
 
   async logout() {
     await delay(150)
-    localStorage.removeItem(STORAGE_KEY)
-    sessionStorage.removeItem(STORAGE_KEY)
+    clearSession()
+  },
+
+  async logoutAll() {
+    await delay(200)
+    clearSession()
+  },
+
+  async deleteAccount(password) {
+    await delay(300)
+    if (password !== mockPassword) {
+      throw new ApiError('Some fields are invalid.', 422, 'VALIDATION_FAILED', {
+        password: 'Password is incorrect',
+      })
+    }
+    clearSession()
   },
 }

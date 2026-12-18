@@ -64,9 +64,9 @@ struct Stub {
     var api: BFFAPI { stub.api }
 
     @Test func loginPostsCredentialsAndMapsUser() async throws {
-        stub.respond({ _ in (200, #"{"user":{"id":"user-7","sub":"user-7","username":"ana","aud":"x","exp":1}}"#) })
+        stub.respond({ _ in (200, #"{"user":{"id":"user-7","username":"ana","emailVerified":true}}"#) })
         let user = try await api.login(LoginCredentials(username: "ana", password: "pw", rememberMe: true))
-        #expect(user == User(id: "user-7", email: "", name: "ana"))
+        #expect(user == User(id: "user-7", email: "", name: "ana", emailVerified: true))
         let req = try #require(stub.requests.first)
         #expect(req.method == "POST")
         #expect(req.url.absoluteString == "http://bff.test/api/auth/login")
@@ -92,6 +92,42 @@ struct Stub {
     @Test func currentUserIsNilWhenSignedOut() async throws {
         stub.respond({ _ in (401, #"{"error":"unauthorized","message":"Valid session required"}"#) })
         #expect(try await api.currentUser() == nil)
+    }
+
+    @Test func accountLifecycleEndpointsMapRequestsAndResponses() async throws {
+        stub.respond({ req in
+            switch (req.httpMethod ?? "", req.url?.path ?? "") {
+            case ("GET", "/api/auth/config"):
+                return (200, #"{"registrationMode":"invite","emailVerificationRequired":false}"#)
+            case ("POST", "/api/auth/register"):
+                return (201, #"{"user":{"id":"u-9","username":"carol@example.com","emailVerified":false},"emailVerificationRequired":false,"signedIn":true}"#)
+            case ("POST", "/api/auth/change-password"):
+                return (200, #"{"ok":true}"#)
+            case ("POST", "/api/auth/logout-all"):
+                return (200, #"{"ok":true}"#)
+            case ("POST", "/api/account/delete-confirmation"):
+                return (200, #"{"confirmationToken":"del-tok-123","expiresAt":"2026-12-18T12:00:00Z"}"#)
+            case ("DELETE", "/api/account"):
+                return (200, #"{"ok":true}"#)
+            default:
+                return (404, #"{"errorCode":"NOT_FOUND","errorMessage":"nope","errorDetails":null}"#)
+            }
+        })
+
+        let cfg = try await api.authConfig()
+        #expect(cfg == AuthConfig(registrationMode: .invite, emailVerificationRequired: false))
+
+        let reg = try await api.register(RegisterInput(email: "carol@example.com", password: "password123", inviteCode: "WNK-1234"))
+        #expect(reg.signedIn == true)
+        #expect(reg.user == User(id: "u-9", email: "carol@example.com", name: "carol", emailVerified: false))
+
+        try await api.changePassword(currentPassword: "password123", newPassword: "newpassword456")
+        try await api.logoutAll()
+        try await api.deleteAccount(password: "newpassword456")
+
+        let deleteReq = try #require(stub.requests.last)
+        #expect(deleteReq.method == "DELETE")
+        #expect(deleteReq.url.path == "/api/account")
     }
 
     @Test func expensesRoundTrip() async throws {

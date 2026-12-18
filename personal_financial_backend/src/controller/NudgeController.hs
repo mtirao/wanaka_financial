@@ -35,6 +35,7 @@ import DbRun (runDb)
 import ExpenseDTO (expenseCategories)
 import ExpenseRepo (listExpenses)
 import qualified Fx
+import FxService (FxEnv, getFxRates)
 import NudgeAnalysis
   ( AnalysisFailure (..),
     AnalysisOutput (..),
@@ -220,8 +221,8 @@ upsertGoalHandler pool owner req = do
     [] -> row
 
 -- | POST /api/nudges/analyze?tzOffsetMinutes=&lookbackDays=
-analyzeNudgesHandler :: Pool -> Text -> Maybe Int -> Maybe Int -> Handler NudgePredictionDTO
-analyzeNudgesHandler pool owner mTzOffset mLookback = do
+analyzeNudgesHandler :: FxEnv -> Pool -> Text -> Maybe Int -> Maybe Int -> Handler NudgePredictionDTO
+analyzeNudgesHandler fxEnv pool owner mTzOffset mLookback = do
   now <- liftIO getCurrentTime
   let todayDay = utctDay now
       lookbackDays = max 7 (min 365 (fromMaybe 90 mLookback))
@@ -235,7 +236,7 @@ analyzeNudgesHandler pool owner mTzOffset mLookback = do
     Just g -> pure g.currency
     Nothing -> resolveBaseCurrency pool owner
   let targetCats = maybe defaultImpulsiveCategories (decodeCategories . (.targetCategories)) mGoal
-      fx = Fx.ratesFor baseCurr todayDay
+  fx <- liftIO (getFxRates fxEnv baseCurr)
   exps <- runDb "EXPENSE" (listExpenses owner (Just fromDay) (Just todayDay) pool)
   case analyzeSpending exps targetCats tzOffset fx (fmap (.goalName) mGoal) of
     Left (InsufficientExpenses count) ->
@@ -304,8 +305,8 @@ listHistoryHandler pool owner mLimit = do
   pure (map toLogDTO logs)
 
 -- | POST /api/nudges/{id}/resolve
-resolveNudgeHandler :: Pool -> Text -> UUID -> ResolveNudgeRequest -> Handler NudgeLogDTO
-resolveNudgeHandler pool owner nid req = do
+resolveNudgeHandler :: FxEnv -> Pool -> Text -> UUID -> ResolveNudgeRequest -> Handler NudgeLogDTO
+resolveNudgeHandler fxEnv pool owner nid req = do
   runChecks (resolveChecks req)
   existing <-
     runDb "NUDGE" (findNudge owner nid pool) >>= \case
@@ -320,14 +321,14 @@ resolveNudgeHandler pool owner nid req = do
         if req.outcome == "avoided"
           then Just (fromMaybe existing.estimatedSaved req.actualSaved)
           else Nothing
-      mCredit = case (req.outcome, mActual, mGoal) of
-        ("avoided", Just savedAmt, Just g) ->
-          if g.currency == existing.currency
-            then Just savedAmt
-            else
-              let fx = Fx.ratesFor g.currency (utctDay now)
-               in fmap (\f -> roundMoney (realToFrac savedAmt * f)) (Fx.toBase fx existing.currency)
-        _ -> Nothing
+  mCredit <- case (req.outcome, mActual, mGoal) of
+    ("avoided", Just savedAmt, Just g) ->
+      if g.currency == existing.currency
+        then pure (Just savedAmt)
+        else do
+          fx <- liftIO (getFxRates fxEnv g.currency)
+          pure (fmap (\f -> roundMoney (realToFrac savedAmt * f)) (Fx.toBase fx existing.currency))
+    _ -> pure Nothing
   runDb "NUDGE" (resolveNudgeTx owner nid req.outcome mActual mCredit now pool) >>= \case
     ResolveNotFound -> throwApiError err404 "NUDGE_NOT_FOUND" "No nudge with this id."
     ResolveAlreadyResolved -> throwApiError err409 "NUDGE_ALREADY_RESOLVED" "This nudge has already been resolved."

@@ -1,17 +1,45 @@
-import { House, IdCard, Mail, MapPin, Pencil, Phone, Plus, Smartphone, User, UserRound } from 'lucide-react'
+import {
+  CheckCircle2,
+  House,
+  IdCard,
+  KeyRound,
+  LogOut,
+  Mail,
+  MapPin,
+  Pencil,
+  Phone,
+  Plus,
+  ShieldAlert,
+  Smartphone,
+  Trash2,
+  User,
+  UserRound,
+} from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { Dialog, DialogActions } from '@/components/ui/Dialog'
 import { EmptyState, ErrorState, PageLoader } from '@/components/ui/PageStates'
-import { useCurrentUser } from '@/features/auth/useAuth'
+import { useCurrentUser, useLogoutAll, useResendVerification } from '@/features/auth/useAuth'
+import { ChangePasswordDialog } from './ChangePasswordDialog'
+import { DeleteAccountDialog } from './DeleteAccountDialog'
 import { displayName, initialsOf, useProfile } from './hooks'
 import { ProfileDialog } from './ProfileDialog'
 import type { Profile } from './types'
 
 export function ProfilePage() {
+  const navigate = useNavigate()
   const { data: user } = useCurrentUser()
   const { data: profile, isPending, isError, error, refetch } = useProfile()
   const [editing, setEditing] = useState(false)
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [confirmLogoutAll, setConfirmLogoutAll] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
+
+  const resendVerification = useResendVerification()
+  const logoutAll = useLogoutAll()
 
   let content: ReactNode
   if (isPending) content = <PageLoader />
@@ -37,7 +65,7 @@ export function ProfilePage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Your profile</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Personal details linked to your account.
+            Personal details, security controls, and account settings.
           </p>
         </div>
         {profile && (
@@ -51,13 +79,75 @@ export function ProfilePage() {
         {content}
 
         {user && (
-          <Card className="p-5 sm:p-6">
-            <h2 className="font-semibold">Account</h2>
-            <dl className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field icon={User} label="Signed in as" value={user.email || user.name} />
-              <Field icon={IdCard} label="User ID" value={user.id} mono />
-            </dl>
-          </Card>
+          <>
+            <Card className="p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-semibold">Account</h2>
+                {user.emailVerified ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <CheckCircle2 className="size-3.5" aria-hidden /> Email verified
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                    <ShieldAlert className="size-3.5" aria-hidden /> Email not verified
+                  </span>
+                )}
+              </div>
+
+              <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field icon={User} label="Signed in as" value={user.email || user.name} />
+                <Field icon={IdCard} label="User ID" value={user.id} mono />
+              </dl>
+
+              {!user.emailVerified && (
+                <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  {resendVerification.isSuccess && (
+                    <Alert variant="success">
+                      Verification email sent. Check your inbox and open the link within 24 hours.
+                    </Alert>
+                  )}
+                  {resendVerification.isError && <Alert>{resendVerification.error.message}</Alert>}
+                  <Button
+                    variant="secondary"
+                    loading={resendVerification.isPending}
+                    onClick={() => resendVerification.mutate()}
+                  >
+                    <Mail className="size-4" aria-hidden />
+                    {resendVerification.isPending ? 'Sending…' : 'Resend verification email'}
+                  </Button>
+                </div>
+              )}
+            </Card>
+
+            <Card className="p-5 sm:p-6">
+              <h2 className="font-semibold">Security</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Manage your password and active sessions across devices.
+              </p>
+
+              <div className="mt-4 flex flex-wrap gap-3">
+                <Button variant="secondary" onClick={() => setChangingPassword(true)}>
+                  <KeyRound className="size-4" aria-hidden /> Change password
+                </Button>
+                <Button variant="secondary" onClick={() => setConfirmLogoutAll(true)}>
+                  <LogOut className="size-4" aria-hidden /> Sign out everywhere
+                </Button>
+              </div>
+            </Card>
+
+            <Card className="border-rose-200/80 p-5 sm:p-6 dark:border-rose-900/50">
+              <h2 className="font-semibold text-rose-700 dark:text-rose-400">Danger zone</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Permanently delete your account and erase all financial data, valuations, expenses,
+                shopping lists, and settings.
+              </p>
+              <div className="mt-4">
+                <Button variant="danger" onClick={() => setDeletingAccount(true)}>
+                  <Trash2 className="size-4" aria-hidden /> Delete account
+                </Button>
+              </div>
+            </Card>
+          </>
         )}
       </div>
 
@@ -69,6 +159,40 @@ export function ProfilePage() {
           initial={{ email: user?.email ?? '' }}
         />
       )}
+
+      <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
+      <DeleteAccountDialog open={deletingAccount} onClose={() => setDeletingAccount(false)} />
+
+      <Dialog
+        open={confirmLogoutAll}
+        onClose={() => setConfirmLogoutAll(false)}
+        title="Sign out everywhere?"
+        description="This immediately signs you out of every browser, phone, and computer where your account is active."
+      >
+        {logoutAll.isError && <Alert className="mb-4">{logoutAll.error.message}</Alert>}
+        <DialogActions>
+          <Button variant="secondary" onClick={() => setConfirmLogoutAll(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            loading={logoutAll.isPending}
+            onClick={() =>
+              logoutAll.mutate(undefined, {
+                onSuccess: () => {
+                  setConfirmLogoutAll(false)
+                  navigate('/login', {
+                    replace: true,
+                    state: { notice: 'You have been signed out from all devices.' },
+                  })
+                },
+              })
+            }
+          >
+            Sign out everywhere
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   )
 }

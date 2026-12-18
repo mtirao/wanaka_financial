@@ -10,6 +10,8 @@ module Validation
     runChecks,
     requireText,
     optionalText,
+    emailAddress,
+    passwordField,
     currencyCode,
     currencyCodeField,
     oneOf,
@@ -58,6 +60,28 @@ requireText field maxLen value =
 optionalText :: Text -> Int -> Maybe Text -> Check
 optionalText field maxLen value =
   check (maybe True ((<= maxLen) . T.length . T.strip) value) field ("Must be at most " <> tshow maxLen <> " characters")
+
+-- | Basic pragmatic email address check (trimmed, <= 120 chars, @ with non-empty local and dotted domain, no whitespace).
+emailAddress :: Text -> Text -> Check
+emailAddress field raw =
+  let s = T.strip raw
+      len = T.length s
+      valid = case T.splitOn "@" s of
+        [localPart, domainPart] ->
+          not (T.null localPart)
+            && not (T.null domainPart)
+            && T.isInfixOf "." domainPart
+            && not (T.isPrefixOf "." domainPart)
+            && not (T.isSuffixOf "." domainPart)
+            && not (T.any (\c -> c <= ' ') s)
+        _ -> False
+   in check (len >= 5 && len <= 120 && valid) field "Enter a valid email address"
+
+-- | Password strength check matching CLI @user add@ (8 to 128 characters).
+passwordField :: Text -> Text -> Check
+passwordField field value =
+  let len = T.length value
+   in check (len >= 8 && len <= 128) field "Must be between 8 and 128 characters"
 
 -- | ISO 4217-style code: three uppercase ASCII letters.
 currencyCode :: Text -> Check

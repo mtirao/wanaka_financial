@@ -50,7 +50,7 @@ import Data.Ratio (denominator)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import qualified Data.Text as T
-import Data.Time (Day, UTCTime, getCurrentTime, utctDay)
+import Data.Time (Day, UTCTime, getCurrentTime)
 import Data.UUID (UUID)
 import Data.UUID.V4 (nextRandom)
 import Hasql.Pool (Pool, UsageError)
@@ -61,7 +61,7 @@ import ApiError (throwApiError)
 import DbError (DbFailure (..), classifyDbError, dbFailure)
 import DbRun (runDb, runDbUnique)
 import ExpenseDTO (expenseCategories)
-import Fx (ratesFor)
+import FxService (FxEnv, getFxRates)
 import InvestorProfileDTO (fromText, toText)
 import ShoppingDTO
 import ShoppingPricing (compareProductPrices, resolveItemPrices, round2Sci)
@@ -374,13 +374,13 @@ deleteProductHandler pool owner pid =
     [] -> productNotFound
     _ -> pure NoContent
 
-productPricesHandler :: Pool -> Text -> UUID -> Maybe Text -> Handler ProductPriceComparisonDTO
-productPricesHandler pool owner pid mCurrency = do
+productPricesHandler :: FxEnv -> Pool -> Text -> UUID -> Maybe Text -> Handler ProductPriceComparisonDTO
+productPricesHandler fxEnv pool owner pid mCurrency = do
   prod <- toProductDTO <$> requireProduct pool owner pid
   let currency = fromMaybe "USD" mCurrency
-  nowDay <- utctDay <$> liftIO getCurrentTime
+  fx <- liftIO (getFxRates fxEnv currency)
   rows <- runDb "SHOPPING_ITEM" (listProductPriceHistory owner pid pool)
-  pure (compareProductPrices currency (ratesFor currency nowDay) prod rows)
+  pure (compareProductPrices currency fx prod rows)
 
 -- ---------------------------------------------------------- Shopping Lists
 

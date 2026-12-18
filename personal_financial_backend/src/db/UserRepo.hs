@@ -1,5 +1,12 @@
 -- | Users who can sign in.
-module UserRepo (findUserByUsername, findUserById, insertUser, setPasswordHash) where
+module UserRepo
+  ( findUserByUsername,
+    findUserById,
+    findEnabledUserForEmail,
+    insertUser,
+    setPasswordHash,
+  )
+where
 
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -26,6 +33,22 @@ findUserById uid pool =
     where_ (u.userId ==. lit uid)
     pure u
 
+-- | Find an enabled user matching @email@ either as @users.username@ or as
+-- @profiles.email@ (supports CLI users whose username wasn't an email address).
+findEnabledUserForEmail :: Text -> Pool -> IO (Either UsageError [(User Result, Maybe Text)])
+findEnabledUserForEmail rawEmail pool =
+  let needle = T.toLower (T.strip rawEmail)
+   in use pool . statement () . run . select $ do
+        u <- each userSchema
+        where_ (u.status ==. lit "enabled")
+        mProf <- optional $ do
+          p <- each profileSchema
+          where_ (p.userId ==. u.userId)
+          pure p
+        let profEmail = maybeTable (lit "") (.email) mProf
+        where_ (lower u.username ==. lit needle ||. (profEmail /=. lit "" &&. lower profEmail ==. lit needle))
+        pure (u, fmap (.email) mProf)
+
 insertUser :: User Result -> Pool -> IO (Either UsageError ())
 insertUser row pool =
   use pool . statement () . run_ $
@@ -45,6 +68,7 @@ setPasswordHash name hash pool =
                 username = row.username,
                 passwordHash = lit hash,
                 status = row.status,
+                emailVerifiedAt = row.emailVerifiedAt,
                 createdAt = row.createdAt
               },
           updateWhere = \_ row -> lower row.username ==. lit (T.toLower name),

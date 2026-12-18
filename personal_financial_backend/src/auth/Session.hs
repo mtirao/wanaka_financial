@@ -29,6 +29,7 @@ import Crypto.Random (getRandomBytes)
 import Data.ByteArray.Encoding (Base (Base64URLUnpadded), convertToBase)
 import Data.ByteString (ByteString)
 import qualified Data.HashMap.Strict.InsOrd as IOHM
+import Data.Maybe (isJust)
 import Data.OpenApi
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -62,6 +63,7 @@ data SessionConfig = SessionConfig
 data CurrentUser = CurrentUser
   { userId :: Text,
     username :: Text,
+    emailVerified :: Bool,
     tokenHash :: Text
   }
 
@@ -114,7 +116,14 @@ authHandler pool = mkAuthHandler $ \req -> do
   now <- liftIO getCurrentTime
   let h = hashToken token
   runDb "SESSION" (findActiveSession h now pool) >>= \case
-    ((_, u) : _) -> pure CurrentUser {userId = u.userId, username = u.username, tokenHash = h}
+    ((_, u) : _) ->
+      pure
+        CurrentUser
+          { userId = u.userId,
+            username = u.username,
+            emailVerified = isJust u.emailVerifiedAt,
+            tokenHash = h
+          }
     [] -> unauthorized
   where
     unauthorized = throwApiError err401 "UNAUTHORIZED" "Sign in to continue."

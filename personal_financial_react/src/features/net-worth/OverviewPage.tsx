@@ -223,7 +223,8 @@ function Overview({ summary }: { summary: NetWorthSummary }) {
       <p className="flex items-start gap-1.5 text-xs text-slate-500 dark:text-slate-400">
         <Info className="mt-px size-3.5 shrink-0" aria-hidden />
         Totals in {summary.currency}, converted with {summary.fx.source} from{' '}
-        {formatDate(summary.fx.asOf)}. Past values use today’s rates.
+        {formatDate(summary.fx.asOf)}. Past values use the closest recorded rate on or before each
+        date.
       </p>
     </div>
   )

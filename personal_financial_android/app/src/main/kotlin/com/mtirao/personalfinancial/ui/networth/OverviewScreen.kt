@@ -381,7 +381,7 @@ fun OverviewScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = "Totals in ${summary.currency}, converted with ${summary.fx.source} from ${summary.fx.asOf.mediumDate()}. Past values use today’s rates.",
+                                    text = "Totals in ${summary.currency}, converted with ${summary.fx.source} from ${summary.fx.asOf.mediumDate()}. Past values use the closest recorded rate on or before each date.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

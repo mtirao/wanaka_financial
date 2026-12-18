@@ -31,10 +31,17 @@ module Tables
     nudgeGoalSchema,
     NudgeLog (..),
     nudgeLogSchema,
+    InviteCode (..),
+    inviteCodeSchema,
+    AuthToken (..),
+    authTokenSchema,
+    FxRateSnapshot (..),
+    fxRateSnapshotSchema,
   )
 where
 
 import Data.Int (Int32)
+import qualified Data.Map.Strict as Map
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime)
@@ -173,6 +180,7 @@ data User f = User
     username :: Column f Text,
     passwordHash :: Column f Text,
     status :: Column f Text,
+    emailVerifiedAt :: Column f (Maybe UTCTime),
     createdAt :: Column f UTCTime
   }
   deriving stock (Generic)
@@ -188,6 +196,7 @@ userSchema =
             username = "username",
             passwordHash = "password_hash",
             status = "status",
+            emailVerifiedAt = "email_verified_at",
             createdAt = "created_at"
           }
     }
@@ -538,5 +547,93 @@ nudgeLogSchema =
             actualSaved = "actual_saved",
             createdAt = "created_at",
             resolvedAt = "resolved_at"
+          }
+    }
+
+-- | Beta invite code for invite-gated self-service registration.
+data InviteCode f = InviteCode
+  { code :: Column f Text,
+    maxUses :: Column f Int32,
+    usesCount :: Column f Int32,
+    expiresAt :: Column f (Maybe UTCTime),
+    revokedAt :: Column f (Maybe UTCTime),
+    note :: Column f (Maybe Text),
+    createdBy :: Column f (Maybe Text),
+    createdAt :: Column f UTCTime
+  }
+  deriving stock (Generic)
+  deriving anyclass (Rel8able)
+
+deriving stock instance (f ~ Result) => Show (InviteCode f)
+
+inviteCodeSchema :: TableSchema (InviteCode Name)
+inviteCodeSchema =
+  TableSchema
+    { name = "invite_codes",
+      columns =
+        InviteCode
+          { code = "code",
+            maxUses = "max_uses",
+            usesCount = "uses_count",
+            expiresAt = "expires_at",
+            revokedAt = "revoked_at",
+            note = "note",
+            createdBy = "created_by",
+            createdAt = "created_at"
+          }
+    }
+
+-- | Short-lived, single-use SHA-256 hashed tokens for email verification,
+-- password reset, and account-deletion confirmation.
+data AuthToken f = AuthToken
+  { tokenHash :: Column f Text,
+    userId :: Column f Text,
+    purpose :: Column f Text,
+    expiresAt :: Column f UTCTime,
+    usedAt :: Column f (Maybe UTCTime),
+    createdAt :: Column f UTCTime
+  }
+  deriving stock (Generic)
+  deriving anyclass (Rel8able)
+
+deriving stock instance (f ~ Result) => Show (AuthToken f)
+
+authTokenSchema :: TableSchema (AuthToken Name)
+authTokenSchema =
+  TableSchema
+    { name = "auth_tokens",
+      columns =
+        AuthToken
+          { tokenHash = "token_hash",
+            userId = "user_id",
+            purpose = "purpose",
+            expiresAt = "expires_at",
+            usedAt = "used_at",
+            createdAt = "created_at"
+          }
+    }
+
+-- | Daily USD-anchored FX rate snapshot stored as Postgres @jsonb@.
+data FxRateSnapshot f = FxRateSnapshot
+  { asOf :: Column f Day,
+    source :: Column f Text,
+    rates :: Column f (JSONBEncoded (Map.Map Text Double)),
+    fetchedAt :: Column f UTCTime
+  }
+  deriving stock (Generic)
+  deriving anyclass (Rel8able)
+
+deriving stock instance (f ~ Result) => Show (FxRateSnapshot f)
+
+fxRateSnapshotSchema :: TableSchema (FxRateSnapshot Name)
+fxRateSnapshotSchema =
+  TableSchema
+    { name = "fx_rate_snapshots",
+      columns =
+        FxRateSnapshot
+          { asOf = "as_of",
+            source = "source",
+            rates = "rates",
+            fetchedAt = "fetched_at"
           }
     }

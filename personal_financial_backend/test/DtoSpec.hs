@@ -42,11 +42,13 @@ spec = describe "DTOs and JSON contracts" $ do
         `shouldBe` Right LoginRequest {username = Nothing, email = Just "a@b.com", password = "pw", rememberMe = Nothing}
       (eitherDecode "{\"username\":\"alice\"}" :: Either String LoginRequest) `shouldSatisfy` isLeft
 
-    it "serializes UserDTO (key -> id), UserResponse, and LogoutResponse" $ do
-      toJSON UserDTO {key = "u-1", username = "alice"}
-        `shouldBe` object ["id" .= ("u-1" :: String), "username" .= ("alice" :: String)]
-      toJSON (UserResponse UserDTO {key = "u-1", username = "alice"})
-        `shouldBe` object ["user" .= object ["id" .= ("u-1" :: String), "username" .= ("alice" :: String)]]
+    it "serializes UserDTO (key -> id), UserResponse, AuthConfigDTO, and LogoutResponse" $ do
+      toJSON UserDTO {key = "u-1", username = "alice", emailVerified = True}
+        `shouldBe` object ["id" .= ("u-1" :: String), "username" .= ("alice" :: String), "emailVerified" .= True]
+      toJSON (UserResponse UserDTO {key = "u-1", username = "alice", emailVerified = False})
+        `shouldBe` object ["user" .= object ["id" .= ("u-1" :: String), "username" .= ("alice" :: String), "emailVerified" .= False]]
+      toJSON (AuthConfigDTO RegInvite False)
+        `shouldBe` object ["registrationMode" .= ("invite" :: String), "emailVerificationRequired" .= False]
       toJSON (LogoutResponse True) `shouldBe` object ["ok" .= True]
 
   describe "ProfileDTO" $ do

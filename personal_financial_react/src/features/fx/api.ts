@@ -13,8 +13,8 @@ export interface FxRates {
 }
 
 /**
- * Backend contract — wanaka_personal_financial serves fixed *sample* rates today
- * (`Fx.perUsd`); a real provider + caching belongs there later:
+ * Backend contract — wanaka_personal_financial fetches live USD-anchored rates
+ * (cached with multi-provider & offline fallback) and re-bases them to `?base=`:
  *   GET /fx/rates?base=USD   -> 200 FxRates
  */
 export interface FxApi {

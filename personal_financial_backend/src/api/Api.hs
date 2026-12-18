@@ -5,6 +5,7 @@
 module Api
   ( API,
     AuthAPI,
+    AccountAPI,
     ProfileAPI,
     AssetsAPI,
     ValuationsAPI,
@@ -48,11 +49,25 @@ import ProfileDTO (ProfileDTO)
 import Session (SessionAuth)
 import ShoppingDTO
 
--- | Sign-in (sets the @wanaka_session@ cookie), sign-out (clears it), current user.
+-- | Sign-in, self-service registration, email verification, password reset/change,
+-- sign-out / sign-out everywhere, and current user.
 type AuthAPI =
-  "login" :> ReqBody '[JSON] LoginRequest :> Post '[JSON] (CookieHeaders UserResponse)
+  "config" :> Get '[JSON] AuthConfigDTO
+    :<|> "login" :> ReqBody '[JSON] LoginRequest :> Post '[JSON] (CookieHeaders UserResponse)
+    :<|> "register" :> ReqBody '[JSON] RegisterRequest :> PostCreated '[JSON] (CookieHeaders RegisterResponse)
+    :<|> "verify-email" :> ReqBody '[JSON] VerifyEmailRequest :> Post '[JSON] LogoutResponse
+    :<|> "resend-verification" :> SessionAuth :> Post '[JSON] LogoutResponse
+    :<|> "forgot-password" :> ReqBody '[JSON] ForgotPasswordRequest :> Post '[JSON] LogoutResponse
+    :<|> "reset-password" :> ReqBody '[JSON] ResetPasswordRequest :> Post '[JSON] LogoutResponse
+    :<|> "change-password" :> SessionAuth :> ReqBody '[JSON] ChangePasswordRequest :> Post '[JSON] (CookieHeaders LogoutResponse)
     :<|> "logout" :> Header "Cookie" Text :> Post '[JSON] (CookieHeaders LogoutResponse)
+    :<|> "logout-all" :> SessionAuth :> Post '[JSON] (CookieHeaders LogoutResponse)
     :<|> "me" :> SessionAuth :> Get '[JSON] UserResponse
+
+-- | Self-service account deletion (two-step password confirmation + cascade delete).
+type AccountAPI =
+  "delete-confirmation" :> ReqBody '[JSON] DeleteConfirmationRequest :> Post '[JSON] DeleteConfirmationResponse
+    :<|> Header "X-Delete-Confirmation" Text :> Delete '[JSON] (CookieHeaders LogoutResponse)
 
 -- | The signed-in user's profile: GET (404 until created), POST creates, PUT replaces.
 type ProfileAPI =
@@ -103,7 +118,7 @@ type InvestorProfileAPI =
   Get '[JSON] InvestorProfileDTO
     :<|> ReqBody '[JSON] AssessmentRequest :> Put '[JSON] InvestorProfileDTO
 
--- | Sample exchange rates re-based to @?base=@ (default USD).
+-- | Live exchange rates re-based to @?base=@ (default USD), cached with offline fallback.
 type FxAPI = "rates" :> QueryParam "base" Text :> Get '[JSON] FxRates
 
 -- | Net-worth summary in @?currency=@ (default USD).
@@ -173,6 +188,7 @@ newtype Health = Health {status :: Text}
 type API =
   "api" :> "health" :> HealthAPI
     :<|> "api" :> "auth" :> AuthAPI
+    :<|> "api" :> "account" :> SessionAuth :> AccountAPI
     :<|> "api" :> "profile" :> SessionAuth :> ProfileAPI
     :<|> "api" :> "assets" :> SessionAuth :> AssetsAPI
     :<|> "api" :> "expenses" :> SessionAuth :> ExpensesAPI

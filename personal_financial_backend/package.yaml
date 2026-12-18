@@ -79,7 +79,9 @@ library:
   - src/db
   - src/domain
   - src/dto
+  - src/email
   - src/equity
+  - src/fx
 
 tests:
   wanaka-personal-financial-test:

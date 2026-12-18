@@ -103,7 +103,7 @@ struct OverviewView: View {
                     )
                     
                     Section {
-                        Label("Totals in \(summary.currency), converted with \(summary.fx.source) from \(summary.fx.asOf.mediumDate). Past values use today’s rates.", systemImage: "info.circle")
+                        Label("Totals in \(summary.currency), converted with \(summary.fx.source) from \(summary.fx.asOf.mediumDate). Past values use the closest recorded rate on or before each date.", systemImage: "info.circle")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
