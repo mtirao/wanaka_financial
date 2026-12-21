@@ -171,6 +171,7 @@ final class SessionStore {
         }
     }
 
+    #if DEBUG
     // MARK: - Server
 
     func setServerURL(_ url: URL?) {
@@ -179,6 +180,7 @@ final class SessionStore {
         serverURL = AppConfig.serverURL
         api = BFFAPI(client: APIClient(baseURL: serverURL))
     }
+    #endif
 
     // MARK: - Per-user data
 

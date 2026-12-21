@@ -1,78 +1,63 @@
 # Wanaka Personal Financial
 
-Full-stack personal finance monorepo combining a **Haskell** monolith backend, a **React + TypeScript** web SPA, a native multiplatform **SwiftUI** app (**iPhone, iPad, and macOS**), and a native **Kotlin + Jetpack Compose** **Android** app.
+Full-stack personal finance monorepo combining an **Elixir / Phoenix 1.8 + LiveView** web application & JSON API, a native multiplatform **SwiftUI** app (**iPhone, iPad, and macOS**), and a native **Kotlin + Jetpack Compose** **Android** app — deployed on **Fly.io** (`https://finance.wanaka.com.ar`) and backed by **PostgreSQL (Supabase)**.
 
 ```text
-React SPA (Vite :5173) ──/api proxy──┐
-iOS / iPadOS / macOS App ────────────┼──▶ personal_financial_backend (Haskell, :4000) ──▶ PostgreSQL
-Android App (Kotlin / Compose) ──────┘
+Web Browser (Phoenix LiveView + PubSub) ─┐
+iOS / iPadOS / macOS App (SwiftUI) ──────┼──▶ personal_financial_phoenix (:4000 / Fly.io :8080) ──▶ PostgreSQL
+Android App (Kotlin / Compose) ──────────┘
 ```
-
-In production, the React SPA is built and served directly by the Haskell backend inside a single container on Google Cloud Run (backed by Supabase PostgreSQL).
 
 ## Repository Layout
 
 | Directory | Description | Docs |
 | --- | --- | --- |
-| `personal_financial_backend/` | Single Haskell backend (`Servant` + `Warp` + `hasql`/`Rel8`), PostgreSQL schema & migrations, OpenAPI 3 spec, Dockerfile & Cloud Build config | [README](personal_financial_backend/README.md) · [CLAUDE.md](personal_financial_backend/CLAUDE.md) |
-| `personal_financial_react/` | React 19 + TypeScript + Vite 8 + Tailwind CSS v4 web application | [README](personal_financial_react/README.md) · [CLAUDE.md](personal_financial_react/CLAUDE.md) |
+| `personal_financial_phoenix/` | Elixir 1.20 / Phoenix 1.8 monolith (Bandit, LiveView, PubSub, Ecto SQL, Oban, OpenApiSpex, Tailwind CSS v4, esbuild), PostgreSQL migrations, OpenAPI 3 spec, Dockerfile & `fly.toml` | [CLAUDE.md](personal_financial_phoenix/CLAUDE.md) |
 | `personal_financial_ios/` | Native SwiftUI multiplatform app (`iOS 17+`, `iPadOS`, `macOS 14+`) + `PersonalFinancialKit` Swift package & generated OpenAPI client | [README](personal_financial_ios/README.md) · [CLAUDE.md](personal_financial_ios/CLAUDE.md) |
 | `personal_financial_android/` | Native Kotlin + Jetpack Compose (Material 3) Android app (`minSdk 26`, `targetSdk 35`) + `:core` pure-JVM module & generated OpenAPI client | [CLAUDE.md](personal_financial_android/CLAUDE.md) |
-| `scripts/` | Shared project scripts (local dev stack, GCP deployment + migration job, OpenAPI client generation, local env template, E2E API tests, app icon generator) | See [Scripts](#scripts) |
+| `scripts/` | Shared project scripts (local dev stack, Fly.io deploy/CLI, OpenAPI client generation, local env template, E2E API tests, app icon generator) | See [Scripts](#scripts) |
 | `.agents/skills/` | Workspace AI agent skills (symlinked at `.claude/skills` and `.gemini/skills`) | [ui-designer](.agents/skills/ui-designer/SKILL.md) |
 
 ## Features
 
-- **Authentication & Self-Service Account Lifecycle**: bcrypt password hashing, `HttpOnly; SameSite=Lax` `wanaka_session` cookies (optional persistent `rememberMe`), configurable self-service registration (`invite` / `open` / `closed` modes), transactional email verification and password reset (Resend / Postmark / console), password change, sign out everywhere (`POST /api/auth/logout-all`), password-confirmed account deletion, and CLI user/invite provisioning (`user add`, `invite create|send|list|revoke`).
+- **Real-Time LiveView Web App & Shared API**: Server-rendered Phoenix LiveView screens with Tailwind CSS v4, pure-HEEx SVG charts, and per-user **Phoenix PubSub** updates so changes recorded on iOS or Android appear live in open web dashboards.
+- **Authentication & Self-Service Account Lifecycle**: bcrypt password hashing, `HttpOnly; SameSite=Lax` `wanaka_session` cookies (optional persistent `rememberMe`), configurable self-service registration (`invite` / `open` / `closed` modes), transactional email verification and password reset (Resend / Postmark / log via **Oban**), password change, sign out everywhere (`POST /api/auth/logout-all`), JSON account export, two-step password-confirmed account deletion, and production CLI user/invite provisioning.
 - **Profile & Preferences**: user profile management and configurable base currency with live FX conversion.
-- **Live & Historical FX Rates**: multi-provider live daily USD-anchored rates (ExchangeRate-API, Currency API, ECB/Frankfurter, or custom endpoint) persisted in PostgreSQL (`fx_rate_snapshots`), bounded on-demand historical backfill, and `fx snapshot` / `fx backfill` CLI commands.
-- **Assets, Debts & Net Worth**: owned assets and liabilities with dated valuation histories, date-accurate multi-currency historical conversion, category breakdowns, and net-worth history charts.
-- **Daily Expenses**: quick expense logging by category, monthly summaries, day-by-day charts, period-over-period comparisons, and offline outbox sync on Apple platforms.
-- **Shopping Lists & Price Comparison**: store catalog (with optional MapKit coordinates), reusable product catalog, shopping lists that complete into linked expenses, and cross-store normalized price comparisons.
+- **Live & Historical FX Rates**: multi-provider live daily USD-anchored rates (ExchangeRate-API, Currency API, ECB/Frankfurter, or custom endpoint) cached in a supervised `GenServer`, persisted in PostgreSQL (`fx_rate_snapshots`), scheduled daily via **Oban** (`FxSnapshotWorker`), with bounded on-demand historical backfill.
+- **Assets, Debts & Net Worth**: owned assets and liabilities with dated valuation histories, equity share quantities, date-accurate multi-currency historical conversion, category breakdowns, and net-worth history charts.
+- **Daily Expenses**: quick expense logging by category, monthly summaries, day-by-day charts, period-over-period comparisons, and offline outbox sync on Apple & Android platforms.
+- **Shopping Lists & Price Comparison**: store catalog (with optional coordinates), reusable product catalog, shopping lists that complete into linked expenses, and cross-store normalized price comparisons.
 - **Behavioral Nudges & North Star Savings Goal**: spending-pattern analysis to detect high-spend time/category windows, nudge history, and rescued-cash tracking.
 - **Investor Profile & Yearly Review Gate**: financial capacity and risk tolerance scoring, target allocation, and an enforced annual review policy (`403 INVESTOR_PROFILE_REQUIRED` / `INVESTOR_PROFILE_EXPIRED`).
-- **Equity Insights**: technical indicator signals (Yahoo Finance market data) with optional Claude AI summaries.
+- **Equity Insights**: technical indicator signals (Yahoo Finance / Twelve Data / EODHD provider chain) with optional Claude AI narratives and per-user quotas.
 
 ## Quick Start
 
-### 1. Database & Backend Setup (once)
+### 1. Database & Phoenix Setup (once)
 
 ```bash
 createdb wanaka_personal_financial
-cp personal_financial_backend/application.conf.example personal_financial_backend/application.conf
-# Edit personal_financial_backend/application.conf with your local PostgreSQL credentials
 
-# Optional: configure local secret env vars (RESEND_API_KEY, ANTHROPIC_API_KEY) for dev-stack.sh
+# Optional: configure local secret env vars (RESEND_API_KEY, ANTHROPIC_API_KEY, etc.)
 cp scripts/env.local.example.sh scripts/env.local.sh
 
-# Build, run tracked database migrations, and create your first user (or invite code)
 (
-  cd personal_financial_backend
-  stack build
-  stack exec wanaka-personal-financial-backend -- migrate up
-  stack exec wanaka-personal-financial-backend -- user add you@example.com
+  cd personal_financial_phoenix
+  mix setup
+  mix run -e 'PersonalFinancial.Release.user_add("you@example.com", "your-password")'
 )
 ```
 
-### 2. Run the Local Stack (Backend + React Web App)
-
-Configure `personal_financial_react/.env.local` if you want the web app to talk to the real backend instead of the in-browser mock:
-
-```env
-BACKEND_URL=http://localhost:4000
-VITE_API_BASE_URL=/api
-VITE_USE_MOCK_AUTH=false
-VITE_USE_MOCK_API=false
-```
-
-Start everything from the repository root:
+### 2. Run Locally (Phoenix API + LiveView Web App on `:4000`)
 
 ```bash
-scripts/dev-stack.sh start     # builds & starts backend (:4000) and React app (:5173)
-scripts/dev-stack.sh status    # check ports, PIDs, and health
-scripts/dev-stack.sh logs      # follow service logs in .dev-stack/logs/
-scripts/dev-stack.sh stop      # stop managed services
+scripts/dev-stack.sh start     # compiles, builds LiveView assets, runs migrations, starts :4000
+scripts/dev-stack.sh status    # check port, PID, and health
+scripts/dev-stack.sh logs      # follow server logs in .dev-stack/logs/phoenix.log
+scripts/dev-stack.sh stop      # stop managed server
 ```
+
+Open `http://localhost:4000` (API at `http://localhost:4000/api`).
 
 ### 3. Run the iOS / iPadOS / macOS App
 
@@ -91,47 +76,40 @@ Install `personal_financial_android/app/build/outputs/apk/debug/app-debug.apk` o
 
 ## Scripts
 
-All operational and developer scripts live in `scripts/` at the repository root:
-
 | Script | Purpose |
 | --- | --- |
-| `scripts/dev-stack.sh` | Start, stop, restart, inspect status, and tail logs for the local Haskell backend (auto-applies `migrate up` and sources `scripts/env.local.sh`) + Vite React stack |
-| `scripts/env.local.example.sh` | Template for git-ignored `scripts/env.local.sh` holding local `RESEND_API_KEY` / `ANTHROPIC_API_KEY` environment variables |
-| `scripts/deploy-gcp.sh` | Set up GCP APIs/Artifact Registry/IAM (`setup`), build + run pre-deploy Cloud Run DB migration job (`personal-financial-migrate`) + deploy Cloud Run service (`deploy [--skip-build] [--skip-migrate]`), or run migrations standalone (`migrate [TAG]`) |
-| `scripts/test-endpoints.sh` | End-to-end `curl` integration & migration suite exercising every backend endpoint against a throwaway PostgreSQL database (or an existing `BASE_URL`) |
-| `scripts/generate-api-client.sh` | Normalize `personal_financial_backend/openapi.json` and regenerate the Swift `WanakaAPI` client (`--check` verifies it is up to date) |
-| `scripts/generate-android-api-client.sh` | Normalize `personal_financial_backend/openapi.json` and regenerate the Kotlin Retrofit/Serialization OpenAPI client (`--check` verifies it is up to date) |
+| `scripts/dev-stack.sh` | Start, stop, restart, inspect status, and tail logs for local `personal_financial_phoenix` (`:4000`) |
+| `scripts/env.local.example.sh` | Template for git-ignored `scripts/env.local.sh` holding local `RESEND_API_KEY` / `ANTHROPIC_API_KEY` / `FX_PROVIDER_URL` |
+| `scripts/deploy-phoenix-fly.sh` | Set up Fly.io app (`setup`), build Elixir release + run `/app/bin/migrate` + deploy (`deploy`), check status/logs, or run production release CLI (`cli`) |
+| `scripts/test-endpoints.sh` | End-to-end `curl` integration suite exercising every `/api/*` endpoint against a throwaway PostgreSQL database (or existing `BASE_URL`) |
+| `scripts/generate-api-client.sh` | Normalize `personal_financial_phoenix/openapi.json` and regenerate the Swift `WanakaAPI` client (`--check` verifies it is up to date) |
+| `scripts/generate-android-api-client.sh` | Normalize `personal_financial_phoenix/openapi.json` and regenerate the Kotlin Retrofit/Serialization OpenAPI client (`--check` verifies it is up to date) |
 | `scripts/make-app-icon.swift` | Render the 1024×1024 app icon for iOS or macOS (`--mac`) |
 
 ## Testing & Verification
 
 ```bash
-# Backend unit tests (warning-free)
-(cd personal_financial_backend && stack test --ghc-options="-Werror")
+# Phoenix warning-free compile & ExUnit + LiveView + PubSub tests
+(cd personal_financial_phoenix && mix compile --warnings-as-errors && mix test --warnings-as-errors)
 
-# Backend end-to-end curl suite (uses a throwaway Postgres DB)
+# End-to-end curl API suite (uses a throwaway Postgres DB)
 scripts/test-endpoints.sh
-
-# React typecheck, production build, and linter
-(cd personal_financial_react && npm run build && npm run lint)
 
 # Swift core package unit tests
 (cd personal_financial_ios/Packages/PersonalFinancialKit && swift test)
-
-# Verify generated Swift & Android OpenAPI clients match backend spec
-scripts/generate-api-client.sh --check
-scripts/generate-android-api-client.sh --check
 
 # Android core JVM tests, app unit tests, and debug APK build
 (cd personal_financial_android && ./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug)
 ```
 
-## Deployment (Google Cloud Run + Supabase)
+## Deployment (Fly.io + Supabase + Cloudflare)
 
 ```bash
-scripts/deploy-gcp.sh setup     # one-time: enable APIs, Artifact Registry repo & Secret Manager IAM
-scripts/deploy-gcp.sh deploy    # build SPA, build Docker image via Cloud Build, run DB migration job, deploy Cloud Run
-scripts/deploy-gcp.sh migrate   # run the pre-deploy Cloud Run DB migration job standalone
+scripts/deploy-phoenix-fly.sh setup     # one-time: create Fly app, stage SECRET_KEY_BASE & verify DATABASE_URL
+scripts/deploy-phoenix-fly.sh deploy    # build Elixir release, run /app/bin/migrate, deploy to Fly.io
+scripts/deploy-phoenix-fly.sh status    # inspect Fly machine status and /api/health
+scripts/deploy-phoenix-fly.sh logs      # tail live Fly logs
+scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.invite_list()'
 ```
 
 See [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) for architecture conventions, cross-stack workflows, and agent instructions.

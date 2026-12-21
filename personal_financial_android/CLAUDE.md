@@ -63,11 +63,11 @@ app/                                Android Jetpack Compose application
                                     ProductPriceCompareScreen, ShoppingEditors, StoreMapPickerScreen (osmdroid)
 ```
 
-## Server Address & Network Security
+## Server Address, Network Security & Release Builds
 
-- Default `BuildConfig.DEFAULT_SERVER_URL`: `http://10.0.2.2:4000/api` (reaches host Mac `localhost:4000` from the Android Emulator).
-- On physical devices over Wi-Fi, tap **Server: …** on the Login screen to point to `http://<Your-Mac>.local:4000/api` or its LAN IP.
-- `app/src/debug/res/xml/network_security_config.xml` permits cleartext HTTP for LAN development; `app/src/main/res/xml/network_security_config.xml` restricts cleartext in release builds to `localhost`/`127.0.0.1`/`10.0.2.2` only (production requires HTTPS).
+- **Debug** (`BuildConfig.DEBUG == true`): `BuildConfig.DEFAULT_SERVER_URL` defaults to `http://10.0.2.2:4000/api` (reaches host Mac `localhost:4000` from the Android Emulator). On physical devices over Wi-Fi, tap **Server: …** on the Login screen (`ServerSettingsSheet`) to point to `http://<Your-Mac>.local:4000/api` or its LAN IP. `app/src/debug/res/xml/network_security_config.xml` permits cleartext HTTP for local/LAN development.
+- **Release** (`BuildConfig.DEBUG == false`): `BuildConfig.DEFAULT_SERVER_URL` defaults to `https://finance.wanaka.com.ar/api` (overridable via `-PpfReleaseServerUrl=...`), hides `ServerSettingsSheet`, ignores any stored server override, enforces HTTPS exclusively in `app/src/main/res/xml/network_security_config.xml` (`cleartextTrafficPermitted="false"`), and enables R8 minification & resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`).
+- **Release signing**: Provide `personal_financial_android/keystore.properties` (git-ignored: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or env vars `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; builds fall back cleanly to unsigned release artifacts (`./gradlew :app:assembleRelease :app:bundleRelease`) when not configured.
 
 ## Key Conventions & Gotchas
 

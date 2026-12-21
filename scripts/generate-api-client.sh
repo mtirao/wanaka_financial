@@ -2,11 +2,11 @@
 # Regenerates the Swift API client (PersonalFinancialKit's WanakaAPI target) from the
 # backend's OpenAPI spec.
 #
-#   scripts/generate-api-client.sh [path/to/openapi.json]   # default: personal_financial_backend/openapi.json
+#   scripts/generate-api-client.sh [path/to/openapi.json]   # default: personal_financial_phoenix/openapi.json
 #   scripts/generate-api-client.sh --check [spec]           # exit 1 if the committed client is out of date
 #
-# The backend writes its spec with
-#   (cd personal_financial_backend && stack exec wanaka-personal-financial-backend -- --openapi > openapi.json)
+# The Phoenix backend writes its spec with
+#   (cd personal_financial_phoenix && mix run -e 'PersonalFinancial.Release.openapi_json()' > openapi.json)
 # Before generating, the spec is normalized (the result is committed as personal_financial_ios/Packages/PersonalFinancialKit/openapi/openapi.json):
 #   - paths lose their "/api" prefix and the server URL becomes ".../api", because the app
 #     configures the API root (http://host:4000/api) as its server URL;
@@ -17,7 +17,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IOS_DIR="$ROOT/personal_financial_ios"
-BACKEND_DIR="$ROOT/personal_financial_backend"
+BACKEND_DIR="$ROOT/personal_financial_phoenix"
 KIT="$IOS_DIR/Packages/PersonalFinancialKit"
 CONFIG="$KIT/openapi/openapi-generator-config.yaml"
 SPEC_OUT="$KIT/openapi/openapi.json"

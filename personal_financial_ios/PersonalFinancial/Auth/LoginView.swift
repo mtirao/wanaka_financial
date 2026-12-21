@@ -13,7 +13,9 @@ struct LoginView: View {
     @State private var fieldErrors: [Field: String] = [:]
     @State private var error: String?
     @State private var isSigningIn = false
+    #if DEBUG
     @State private var editingServer = false
+    #endif
     @State private var showingRegister = false
     @State private var showingForgotPassword = false
     @State private var activeLegalDocument: LegalDocumentKind?
@@ -109,11 +111,13 @@ struct LoginView: View {
 
                 VStack(spacing: 10) {
                     Label("Your session is protected with secure, httpOnly cookies.", systemImage: "checkmark.shield")
+                    #if DEBUG
                     Button {
                         editingServer = true
                     } label: {
                         Label("Server: \(session.serverURL.host() ?? "")\(session.serverURL.port.map { ":\($0)" } ?? "")", systemImage: "server.rack")
                     }
+                    #endif
                     HStack(spacing: 12) {
                         Button("Privacy Policy") {
                             activeLegalDocument = .privacyPolicy
@@ -133,7 +137,9 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        #if DEBUG
         .sheet(isPresented: $editingServer) { ServerSettingsView() }
+        #endif
         .sheet(isPresented: $showingRegister) {
             RegisterSheet(mode: authConfig?.registrationMode ?? .invite)
         }

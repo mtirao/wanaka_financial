@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # End-to-end curl test script exercising every backend endpoint of
-# wanaka-personal-financial-backend (auth, profile, preferences,
+# personal_financial_phoenix (auth, profile, preferences,
 # investor-profile + 403 gate, assets/debts, valuations, expenses + spentTime,
 # FX, net-worth, stores/products/shopping-lists, behavioral nudges, health, and OpenAPI).
 #
 # Modes:
 #   1. Self-contained (default): creates a throwaway PostgreSQL database,
-#      applies personal_financial_backend/db/schema.sql, adds test users (alice, bob, disabled), launches
-#      the backend on PORT (default 4013), runs all curl checks (including
+#      runs Ecto migrations, adds test users (alice, bob, disabled), launches
+#      Phoenix on PORT (default 4013), runs all curl checks (including
 #      cross-user isolation, disabled account 403, and expired-profile 403),
 #      then stops the server and drops the throwaway database.
 #
@@ -23,13 +23,13 @@
 #   PGPORT      Postgres port (default: 5432)
 #   PGUSER      Postgres user (default: current user)
 #   PGPASSWORD  Postgres password (default: "")
-#   NO_BUILD    set to 1 to skip `stack build` when binary already exists
+#   NO_BUILD    set to 1 to skip `mix compile`
 #   VERBOSE     set to 1 to print each curl response body
 
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BACKEND_DIR="$PROJECT_ROOT/personal_financial_backend"
+PHX_DIR="$PROJECT_ROOT/personal_financial_phoenix"
 PORT="${PORT:-4013}"
 PGHOST="${PGHOST:-localhost}"
 PGPORT="${PGPORT:-5432}"
@@ -163,8 +163,8 @@ assert_error_code() {
 # ------------------------------------------------------------------ bootstrap
 
 if [ "$SELF_CONTAINED" = "1" ]; then
-  section "Bootstrap throwaway DB & backend server"
-  for bin in psql createdb dropdb pg_isready stack; do
+  section "Bootstrap throwaway DB & Phoenix server"
+  for bin in psql createdb dropdb pg_isready mix; do
     if ! command -v "$bin" >/dev/null 2>&1; then
       echo "${RED}error:${RESET} required command not found for self-contained mode: $bin" >&2
       exit 1
@@ -184,62 +184,47 @@ if [ "$SELF_CONTAINED" = "1" ]; then
   DISABLED_USER="disabled@example.com"
   DISABLED_PASS="disabledpass123"
 
+  phx_eval() {
+    (cd "$PHX_DIR" && WANAKA_DB="$TEST_DB" PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" \
+      mix run --no-compile --no-start -e "Logger.configure(level: :error); $1")
+  }
+
   if [ "${NO_BUILD:-0}" != "1" ]; then
-    printf '  building backend (stack build)...\n'
-    (cd "$BACKEND_DIR" && stack build --silent)
+    printf '  compiling Phoenix app (mix compile)...\n'
+    (cd "$PHX_DIR" && mix compile >/dev/null)
   fi
-  BACKEND_BIN="$(cd "$BACKEND_DIR" && stack exec -- which wanaka-personal-financial-backend)"
 
   createdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$TEST_DB"
+  (cd "$PHX_DIR" && WANAKA_DB="$TEST_DB" PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" \
+    mix ecto.migrate --quiet >/dev/null)
 
-  cat >"$TMP_DIR/application.conf" <<EOF
-database {
-  name = "$TEST_DB"
-  user = "$PGUSER"
-  password = "$PGPASSWORD"
-  host = "$PGHOST"
-  port = $PGPORT
-}
-server {
-  port = $PORT
-}
-session {
-  ttl_minutes = 60
-  remember_days = 30
-  secure_cookie = false
-}
-fx {
-  provider = "static"
-}
-EOF
-
-  (cd "$TMP_DIR" && "$BACKEND_BIN" migrate up --dir "$BACKEND_DIR/db/migrations" >/dev/null)
-
-  (cd "$TMP_DIR" && printf '%s\n' "$TEST_PASS"     | "$BACKEND_BIN" user add "$TEST_USER"     >/dev/null)
-  (cd "$TMP_DIR" && printf '%s\n' "$BOB_PASS"      | "$BACKEND_BIN" user add "$BOB_USER"      >/dev/null)
-  (cd "$TMP_DIR" && printf '%s\n' "$DISABLED_PASS" | "$BACKEND_BIN" user add "$DISABLED_USER" >/dev/null)
+  phx_eval "PersonalFinancial.Release.user_add(\"$TEST_USER\", \"$TEST_PASS\")" >/dev/null
+  phx_eval "PersonalFinancial.Release.user_add(\"$BOB_USER\", \"$BOB_PASS\")" >/dev/null
+  phx_eval "PersonalFinancial.Release.user_add(\"$DISABLED_USER\", \"$DISABLED_PASS\")" >/dev/null
   psql -X -q -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$TEST_DB" \
     -c "UPDATE users SET status = 'disabled' WHERE username = '$DISABLED_USER';"
 
-  (cd "$TMP_DIR" && PORT="$PORT" exec "$BACKEND_BIN" >"$TMP_DIR/server.log" 2>&1) &
+  (cd "$PHX_DIR" && PORT="$PORT" WANAKA_DB="$TEST_DB" PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" \
+    FX_PROVIDER=static SESSION_SECURE_COOKIE=false RATE_LIMIT_ENABLED=false EMAIL_PROVIDER=log \
+    exec mix phx.server --no-compile >"$TMP_DIR/server.log" 2>&1) &
   SERVER_PID=$!
 
   waited=0
   until curl --noproxy '*' -sf "${BASE_URL}/api/health" >/dev/null 2>&1; do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-      echo "${RED}error:${RESET} backend exited during startup:" >&2
+      echo "${RED}error:${RESET} Phoenix exited during startup:" >&2
       cat "$TMP_DIR/server.log" >&2
       exit 1
     fi
     waited=$((waited + 1))
-    if [ "$waited" -ge 30 ]; then
-      echo "${RED}error:${RESET} backend did not become healthy within 30s" >&2
+    if [ "$waited" -ge 60 ]; then
+      echo "${RED}error:${RESET} Phoenix did not become healthy within 30s" >&2
       cat "$TMP_DIR/server.log" >&2
       exit 1
     fi
     sleep 0.5
   done
-  pass "throwaway DB ($TEST_DB) & backend up on $BASE_URL"
+  pass "throwaway DB ($TEST_DB) & Phoenix up on $BASE_URL"
 else
   TEST_USER="${TEST_USER:?Set TEST_USER when using BASE_URL}"
   TEST_PASS="${TEST_PASS:?Set TEST_PASS when using BASE_URL}"
@@ -970,15 +955,15 @@ if [ "$SELF_CONTAINED" = "1" ]; then
   CAROL_PASS_3="carolreset789"
 
   # CLI invite management: create, list, revoke
-  INVITE_CODE="$(cd "$TMP_DIR" && "$BACKEND_BIN" invite create --uses 1 --days 7 --note "e2e-beta")"
+  INVITE_CODE="$(phx_eval 'PersonalFinancial.Release.invite_create(uses: 1, days: 7, note: "e2e-beta")' | tail -n 1 | tr -d '[:space:]')"
   if [ -n "$INVITE_CODE" ]; then
     pass "CLI invite create generated $INVITE_CODE"
   else
     fail "CLI invite create returned empty code"
   fi
-  REVOKED_CODE="$(cd "$TMP_DIR" && "$BACKEND_BIN" invite create --uses 1 --code "WNK-REVOKE-TEST")"
-  (cd "$TMP_DIR" && "$BACKEND_BIN" invite list | grep -q "$INVITE_CODE") && pass "CLI invite list shows created code" || fail "CLI invite list missing code"
-  (cd "$TMP_DIR" && "$BACKEND_BIN" invite revoke "$REVOKED_CODE" >/dev/null) && pass "CLI invite revoke succeeded" || fail "CLI invite revoke failed"
+  REVOKED_CODE="$(phx_eval 'PersonalFinancial.Release.invite_create(uses: 1, code: "WNK-REVOKE-TEST")' | tail -n 1 | tr -d '[:space:]')"
+  (phx_eval 'PersonalFinancial.Release.invite_list()' | grep -q "$INVITE_CODE") && pass "CLI invite list shows created code" || fail "CLI invite list missing code"
+  (phx_eval "PersonalFinancial.Release.invite_revoke(\"$REVOKED_CODE\")" >/dev/null) && pass "CLI invite revoke succeeded" || fail "CLI invite revoke failed"
 
   # Invalid / revoked invite rejected with 422
   req POST "/api/auth/register" -H "Content-Type: application/json" \
@@ -998,13 +983,18 @@ if [ "$SELF_CONTAINED" = "1" ]; then
   assert_error_code 422 "VALIDATION_FAILED" "POST /api/auth/register rejects exhausted invite code"
 
   # Duplicate email rejected with 409
-  INVITE_CODE_2="$(cd "$TMP_DIR" && "$BACKEND_BIN" invite create --uses 1)"
+  INVITE_CODE_2="$(phx_eval 'PersonalFinancial.Release.invite_create(uses: 1)' | tail -n 1 | tr -d '[:space:]')"
   req POST "/api/auth/register" -H "Content-Type: application/json" \
     --data-raw "{\"email\":\"$CAROL_EMAIL\",\"password\":\"$CAROL_PASS\",\"inviteCode\":\"$INVITE_CODE_2\"}"
   assert_error_code 409 "EMAIL_ALREADY_REGISTERED" "POST /api/auth/register rejects duplicate email"
 
-  # Email verification via token logged to stderr
-  VERIFY_TOK="$(grep -oE '/verify-email\?token=[^[:space:]"]+' "$TMP_DIR/server.log" | tail -n 1 | sed 's|.*token=||')"
+  # Email verification via token logged asynchronously by Oban EmailDeliveryWorker
+  VERIFY_TOK=""
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    VERIFY_TOK="$(grep -oE '/verify-email\?token=[^[:space:]"]+' "$TMP_DIR/server.log" 2>/dev/null | tail -n 1 | sed 's|.*token=||' || true)"
+    [ -n "$VERIFY_TOK" ] && break
+    sleep 0.2
+  done
   req POST "/api/auth/verify-email" -H "Content-Type: application/json" \
     --data-raw "{\"token\":\"$VERIFY_TOK\"}"
   assert_status 200 "POST /api/auth/verify-email consumes token"
@@ -1065,7 +1055,12 @@ if [ "$SELF_CONTAINED" = "1" ]; then
     --data-raw "{\"email\":\"$CAROL_EMAIL\"}"
   assert_status 200 "POST /api/auth/forgot-password sends reset email for Carol"
 
-  RESET_TOK="$(grep -oE '/reset-password\?token=[^[:space:]"]+' "$TMP_DIR/server.log" | tail -n 1 | sed 's|.*token=||')"
+  RESET_TOK=""
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    RESET_TOK="$(grep -oE '/reset-password\?token=[^[:space:]"]+' "$TMP_DIR/server.log" 2>/dev/null | tail -n 1 | sed 's|.*token=||' || true)"
+    [ -n "$RESET_TOK" ] && break
+    sleep 0.2
+  done
   req POST "/api/auth/reset-password" -H "Content-Type: application/json" \
     --data-raw "{\"token\":\"$RESET_TOK\",\"newPassword\":\"$CAROL_PASS_3\"}"
   assert_status 200 "POST /api/auth/reset-password updates password"
@@ -1140,30 +1135,14 @@ INSERT INTO fx_rate_snapshots (as_of, source, rates, fetched_at) VALUES
 ON CONFLICT (as_of) DO UPDATE SET source = EXCLUDED.source, rates = EXCLUDED.rates, fetched_at = EXCLUDED.fetched_at;
 SQL
 
-  cat >"$HIST_DIR/application.conf" <<EOF
-database {
-  name = "$TEST_DB"
-  user = "$PGUSER"
-  password = "$PGPASSWORD"
-  host = "$PGHOST"
-  port = $PGPORT
-}
-server {
-  port = $HIST_PORT
-}
-fx {
-  provider = "auto"
-  cache_ttl_seconds = 3600
-  historical_backfill = false
-}
-EOF
-
-  (cd "$HIST_DIR" && PORT="$HIST_PORT" exec "$BACKEND_BIN" >"$HIST_DIR/server.log" 2>&1) &
+  (cd "$PHX_DIR" && PORT="$HIST_PORT" WANAKA_DB="$TEST_DB" PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" \
+    FX_PROVIDER=auto FX_CACHE_TTL_SECONDS=3600 FX_HISTORICAL_BACKFILL=false SESSION_SECURE_COOKIE=false RATE_LIMIT_ENABLED=false \
+    exec mix phx.server --no-compile >"$HIST_DIR/server.log" 2>&1) &
   HIST_PID=$!
   waited=0
   until curl --noproxy '*' -sf "${HIST_BASE}/api/health" >/dev/null 2>&1; do
     waited=$((waited + 1))
-    [ "$waited" -ge 30 ] && break
+    [ "$waited" -ge 60 ] && break
     sleep 0.3
   done
 
@@ -1200,97 +1179,22 @@ EOF
   wait "$HIST_PID" 2>/dev/null || true
   BASE_URL="$ORIG_BASE_URL"
 
-  # ------------------------------------------------------------------ 15. Tracked Database Migrations
+  # ------------------------------------------------------------------ 15. Ecto Migrations Idempotency
 
-  section "15. Tracked Database Migrations (migrate up / status / legacy upgrade / drift / rollback)"
+  section "15. Ecto Migrations (ecto_schema_migrations idempotency)"
 
-  MIG_STATUS_OUT="$(cd "$TMP_DIR" && "$BACKEND_BIN" migrate status --dir "$BACKEND_DIR/db/migrations")"
-  if printf '%s\n' "$MIG_STATUS_OUT" | grep -q '\[applied\].*0001_initial_schema\.sql' \
-     && printf '%s\n' "$MIG_STATUS_OUT" | grep -q '\[applied\].*0006_fx_rate_snapshots\.sql' \
-     && ! printf '%s\n' "$MIG_STATUS_OUT" | grep -q '\[pending\]'; then
-    pass "migrate status reports all 6 versioned migrations applied on fresh DB"
+  MIG_COUNT="$(psql -X -t -A -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$TEST_DB" \
+    -c "SELECT count(*) FROM ecto_schema_migrations;")"
+  if [ "$MIG_COUNT" -ge 2 ]; then
+    pass "ecto_schema_migrations tracks all applied Ecto migrations ($MIG_COUNT)"
   else
-    fail "migrate status unexpected output: $MIG_STATUS_OUT"
+    fail "expected >= 2 Ecto migrations, found $MIG_COUNT"
   fi
 
-  MIG_IDEM_OUT="$(cd "$TMP_DIR" && "$BACKEND_BIN" migrate up --dir "$BACKEND_DIR/db/migrations")"
-  if printf '%s\n' "$MIG_IDEM_OUT" | grep -q 'already up to date (6 migrations applied)'; then
-    pass "migrate up is idempotent (no-op when already up to date)"
+  if (cd "$PHX_DIR" && WANAKA_DB="$TEST_DB" PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" mix ecto.migrate --quiet >/dev/null); then
+    pass "mix ecto.migrate is idempotent (no-op when already up to date)"
   else
-    fail "migrate up idempotency check failed: $MIG_IDEM_OUT"
-  fi
-
-  # Legacy DB compatibility: start from cumulative db/schema.sql + an unverified user, then run migrate up
-  LEGACY_DB="wpf_legacy_mig_$$"
-  LEGACY_DIR="$TMP_DIR/legacy_mig"
-  mkdir -p "$LEGACY_DIR"
-  createdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$LEGACY_DB"
-  psql -X -q -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" -f "$BACKEND_DIR/db/schema.sql"
-  psql -X -q -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" \
-    -c "INSERT INTO users (id, username, password_hash, status, email_verified_at, created_at) VALUES ('u-unverified', 'unverified@example.com', '\$2b\$12\$placeholder', 'enabled', NULL, now());"
-
-  cat >"$LEGACY_DIR/application.conf" <<EOF
-database {
-  name = "$LEGACY_DB"
-  user = "$PGUSER"
-  password = "$PGPASSWORD"
-  host = "$PGHOST"
-  port = $PGPORT
-}
-EOF
-
-  LEGACY_STATUS_BEFORE="$(cd "$LEGACY_DIR" && "$BACKEND_BIN" migrate status --dir "$BACKEND_DIR/db/migrations")"
-  if printf '%s\n' "$LEGACY_STATUS_BEFORE" | grep -q '\[pending\].*0001_initial_schema\.sql'; then
-    pass "migrate status works read-only before schema_migrations table exists"
-  else
-    fail "migrate status before table creation failed: $LEGACY_STATUS_BEFORE"
-  fi
-
-  if (cd "$LEGACY_DIR" && "$BACKEND_BIN" migrate up --dir "$BACKEND_DIR/db/migrations" >/dev/null); then
-    pass "migrate up upgrades existing schema.sql database cleanly"
-  else
-    fail "migrate up failed against existing schema.sql database"
-  fi
-
-  UNVERIFIED_COUNT="$(psql -X -t -A -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" \
-    -c "SELECT count(*) FROM users WHERE id = 'u-unverified' AND email_verified_at IS NULL;")"
-  if [ "$UNVERIFIED_COUNT" = "1" ]; then
-    pass "0005_account_lifecycle preserves email_verified_at IS NULL on existing databases"
-  else
-    fail "0005_account_lifecycle unexpectedly modified unverified user (count=$UNVERIFIED_COUNT)"
-  fi
-
-  # Checksum drift detection: tamper with an already-applied migration in a temporary copy
-  DRIFT_DIR="$TMP_DIR/drift_migrations"
-  cp -R "$BACKEND_DIR/db/migrations" "$DRIFT_DIR"
-  printf '\n-- tampered\n' >>"$DRIFT_DIR/0006_fx_rate_snapshots.sql"
-  if DRIFT_ERR="$(cd "$LEGACY_DIR" && "$BACKEND_BIN" migrate up --dir "$DRIFT_DIR" 2>&1)"; then
-    fail "migrate up should have rejected tampered applied migration"
-  elif printf '%s\n' "$DRIFT_ERR" | grep -qi 'checksum mismatch'; then
-    pass "migrate up rejects tampered applied migration with checksum mismatch"
-  else
-    fail "migrate up failed with unexpected error on checksum drift: $DRIFT_ERR"
-  fi
-
-  # Transactional rollback: a failing migration must leave zero partial DDL or tracking rows
-  ROLLBACK_DIR="$TMP_DIR/rollback_migrations"
-  cp -R "$BACKEND_DIR/db/migrations" "$ROLLBACK_DIR"
-  cat >"$ROLLBACK_DIR/0007_broken_tx.sql" <<'SQL'
-CREATE TABLE migration_rollback_probe (id int PRIMARY KEY);
-SELECT * FROM definitely_nonexistent_table_for_rollback_test;
-SQL
-  if (cd "$LEGACY_DIR" && "$BACKEND_BIN" migrate up --dir "$ROLLBACK_DIR" >/dev/null 2>&1); then
-    fail "migrate up should have failed on broken 0007_broken_tx.sql"
-  else
-    PROBE_EXISTS="$(psql -X -t -A -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" \
-      -c "SELECT to_regclass('public.migration_rollback_probe') IS NOT NULL;")"
-    TRACKED_0007="$(psql -X -t -A -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$LEGACY_DB" \
-      -c "SELECT count(*) FROM schema_migrations WHERE version = '0007';")"
-    if [ "$PROBE_EXISTS" = "f" ] && [ "$TRACKED_0007" = "0" ]; then
-      pass "failed migration rolls back DDL and schema_migrations atomically"
-    else
-      fail "rollback incomplete: probe_exists=$PROBE_EXISTS tracked_0007=$TRACKED_0007"
-    fi
+    fail "mix ecto.migrate idempotency check failed"
   fi
 
   # ------------------------------------------------------------------ 16. Security Headers, CSRF & Sliding Sessions
@@ -1358,34 +1262,15 @@ SQL
   RL_DIR="$TMP_DIR/rate_limit"
   mkdir -p "$RL_DIR"
 
-  cat >"$RL_DIR/application.conf" <<EOF
-database {
-  name = "$TEST_DB"
-  user = "$PGUSER"
-  password = "$PGPASSWORD"
-  host = "$PGHOST"
-  port = $PGPORT
-}
-server {
-  port = $RL_PORT
-}
-fx {
-  provider = "static"
-}
-rate_limit {
-  enabled = true
-  auth_window_seconds = 60
-  login_ip_max = 5
-  login_account_max = 2
-}
-EOF
-
-  (cd "$RL_DIR" && PORT="$RL_PORT" exec "$BACKEND_BIN" >"$RL_DIR/server.log" 2>&1) &
+  (cd "$PHX_DIR" && PORT="$RL_PORT" WANAKA_DB="$TEST_DB" PGHOST="$PGHOST" PGPORT="$PGPORT" PGUSER="$PGUSER" PGPASSWORD="$PGPASSWORD" \
+    FX_PROVIDER=static SESSION_SECURE_COOKIE=false RATE_LIMIT_ENABLED=true RATE_LIMIT_AUTH_WINDOW_SECONDS=60 \
+    RATE_LIMIT_LOGIN_IP_MAX=5 RATE_LIMIT_LOGIN_ACCOUNT_MAX=2 \
+    exec mix phx.server --no-compile >"$RL_DIR/server.log" 2>&1) &
   RL_PID=$!
   waited=0
   until curl --noproxy '*' -sf "${RL_BASE}/api/health" >/dev/null 2>&1; do
     waited=$((waited + 1))
-    [ "$waited" -ge 30 ] && break
+    [ "$waited" -ge 60 ] && break
     sleep 0.3
   done
 

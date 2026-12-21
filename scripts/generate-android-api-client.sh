@@ -2,13 +2,13 @@
 # Regenerates the Kotlin OpenAPI client (personal_financial_android/core/src/generated/kotlin)
 # from the backend's OpenAPI spec.
 #
-#   scripts/generate-android-api-client.sh [path/to/openapi.json]   # default: personal_financial_backend/openapi.json
+#   scripts/generate-android-api-client.sh [path/to/openapi.json]   # default: personal_financial_phoenix/openapi.json
 #   scripts/generate-android-api-client.sh --check [spec]           # exit 1 if the committed client is out of date
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$ROOT/personal_financial_android"
-BACKEND_DIR="$ROOT/personal_financial_backend"
+BACKEND_DIR="$ROOT/personal_financial_phoenix"
 CORE="$ANDROID_DIR/core"
 SPEC_OUT="$CORE/openapi/openapi.json"
 GENERATED="$CORE/src/generated/kotlin"

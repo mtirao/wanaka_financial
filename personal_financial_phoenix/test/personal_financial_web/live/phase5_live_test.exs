@@ -1,0 +1,290 @@
+defmodule PersonalFinancialWeb.Phase5LiveTest do
+  use PersonalFinancialWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+
+  alias PersonalFinancial.{Accounts, Expenses, InvestorProfiles, Shopping}
+
+  defp sign_in_conn(conn, user) do
+    {token, _session} = create_session_fixture(user)
+    with_session_cookie(conn, token)
+  end
+
+  defp assess_user!(user) do
+    {:ok, _} = InvestorProfiles.assess(user.id, valid_assessment_payload())
+    :ok
+  end
+
+  describe "Route guards for Phase 5 routes" do
+    test "unauthenticated Phase 5 routes redirect to /login", %{conn: conn} do
+      for path <- ["/shopping", "/nudges", "/investor-profile", "/profile"] do
+        assert {:error, {:redirect, %{to: "/login"}}} = live(conn, path)
+      end
+    end
+  end
+
+  describe "ShoppingLive & ShoppingDetailLive" do
+    test "creates stores, products, shopping list, items, completes trip into Expense, and compares prices", %{conn: conn} do
+      {user, _pw} = create_user_fixture()
+      assess_user!(user)
+      authed = sign_in_conn(conn, user)
+
+      {:ok, view, html} = live(authed, "/shopping")
+      assert html =~ "Shopping"
+
+      # Add store
+      view |> element("button[phx-value-tab='stores']", "Go to Stores") |> render_click()
+      view |> element("button", "+ Add store") |> render_click()
+
+      view
+      |> form("form[phx-submit='save_store']", %{"name" => "Trader Joe's", "address" => "100 Main St"})
+      |> render_submit()
+
+      assert render(view) =~ "Trader Joe&#39;s"
+
+      # Add product
+      view |> element("button[phx-value-tab='products']") |> render_click()
+      view |> element("button", "+ Add product") |> render_click()
+
+      view
+      |> form("form[phx-submit='save_product']", %{
+        "name" => "Organic Milk",
+        "brand" => "TJ",
+        "default_unit" => "unit"
+      })
+      |> render_submit()
+
+      assert render(view) =~ "Organic Milk"
+
+      # Create list -> redirects to /shopping/:id
+      [store] = Shopping.list_stores(user.id)
+      [prod] = Shopping.list_products(user.id)
+
+      view |> element("button[phx-value-tab='lists']") |> render_click()
+      view |> element("button", "+ New list") |> render_click()
+
+      {:error, {:live_redirect, %{to: list_path}}} =
+        view
+        |> form("form[phx-submit='save_list']", %{
+          "store_id" => store.id,
+          "title" => "Weekly run",
+          "shopping_date" => Date.to_iso8601(Date.utc_today()),
+          "currency" => "USD",
+          "category" => "groceries"
+        })
+        |> render_submit()
+
+      assert String.starts_with?(list_path, "/shopping/")
+
+      # Mount ShoppingDetailLive, add purchased item, complete trip
+      {:ok, detail_view, detail_html} = live(authed, list_path)
+      assert detail_html =~ "Weekly run"
+
+      detail_view |> element("button", "+ Add item") |> render_click()
+
+      detail_view
+      |> form("form[phx-submit='save_item']", %{
+        "product_id" => prod.id,
+        "quantity" => "2",
+        "unit" => "unit",
+        "unit_price" => "4.50",
+        "purchased" => "true"
+      })
+      |> render_submit()
+
+      after_item = render(detail_view)
+      assert after_item =~ "Organic Milk"
+      assert after_item =~ "$9.00"
+
+      completed_html = detail_view |> element("button", "Complete trip") |> render_click()
+      assert completed_html =~ "Completed"
+      assert completed_html =~ "Synced to Expenses"
+
+      # Verify linked expense was created
+      assert [%{description: desc}] = Expenses.list_expenses(user.id)
+      assert desc =~ "Trader Joe's"
+
+      # Back on /shopping products tab -> compare prices shows Trader Joe's as Cheapest
+      {:ok, shop_view2, _} = live(authed, "/shopping?tab=products")
+      cmp_html = shop_view2 |> element("button[phx-click='compare_prices'][phx-value-id='#{prod.id}']") |> render_click()
+      assert cmp_html =~ "Cheapest"
+      assert cmp_html =~ "$4.50 / unit"
+    end
+  end
+
+  describe "NudgesLive" do
+    test "creates North Star goal, analyzes expenses, and resolves nudge to credit rescued cash", %{conn: conn} do
+      {user, _pw} = create_user_fixture()
+      today = Date.utc_today()
+
+      # Seed 5 dining expenses (ungated test data) so analyzer finds a cluster
+      for i <- 0..4 do
+        {:ok, _} =
+          Expenses.create_expense(user.id, %{
+            "date" => Date.to_iso8601(Date.add(today, -i * 7)),
+            "spentTime" => "20:15",
+            "amount" => 40.0,
+            "currency" => "USD",
+            "category" => "dining",
+            "description" => "Friday dinner"
+          })
+      end
+
+      {:ok, view, html} = live(sign_in_conn(conn, user), "/nudges")
+      assert html =~ "Behavioral Nudges"
+
+      # Create goal
+      view |> element("button", "+ Set North Star goal") |> render_click()
+
+      view
+      |> form("form[phx-submit='save_goal']", %{
+        "goal_name" => "Kyoto Trip",
+        "target_amount" => "2000",
+        "current_amount" => "100",
+        "currency" => "USD",
+        "notifications_enabled" => "true"
+      })
+      |> render_submit()
+
+      assert render(view) =~ "Kyoto Trip"
+
+      # Run analysis
+      analyzed = view |> element("button", "Analyze spending") |> render_click()
+      assert analyzed =~ "I avoided it"
+
+      # Resolve as avoided -> credits rescued cash
+      resolved = view |> element("button[phx-value-outcome='avoided']") |> render_click()
+      assert resolved =~ "Avoided"
+      assert resolved =~ "$40.00"
+    end
+  end
+
+  describe "InvestorProfileLive" do
+    test "submits risk assessment and clears investor profile standing banner", %{conn: conn} do
+      {user, _pw} = create_user_fixture()
+      {:ok, view, html} = live(sign_in_conn(conn, user), "/investor-profile?assess=1")
+      assert html =~ "Investor Risk Assessment"
+
+      view
+      |> form("form[phx-submit='submit_assessment']", %{
+        "time_horizon_years" => "20",
+        "emergency_fund_months" => "6",
+        "investable_amount" => "30000",
+        "monthly_contribution" => "1000",
+        "currency" => "USD",
+        "experience_level" => "intermediate",
+        "max_acceptable_loss_pct" => "25",
+        "market_drop_reaction" => "buy_more"
+      })
+      |> render_submit()
+
+      saved = render(view)
+      assert saved =~ "Target allocation"
+      assert saved =~ "Retake assessment"
+      refute saved =~ "Complete your investor profile before adding"
+    end
+  end
+
+  describe "ProfileLive" do
+    test "saves profile, updates currency, and completes 2-step account deletion", %{conn: conn} do
+      {user, pw} = create_user_fixture()
+      authed = sign_in_conn(conn, user)
+
+      {:ok, view, html} = live(authed, "/profile")
+      assert html =~ user.username
+
+      view
+      |> form("form[phx-submit='save_profile']", %{
+        "firstname" => "Ada",
+        "lastname" => "Lovelace",
+        "email" => "ada@wanaka.test",
+        "cellphone" => "+1 555-0100",
+        "phone" => "",
+        "gender" => "Female",
+        "address" => "10 Downing",
+        "city" => "London"
+      })
+      |> render_submit()
+
+      assert render(view) =~ "Ada Lovelace"
+
+      # Update base currency
+      view
+      |> form("#profile-currency-form", %{"base_currency" => "EUR"})
+      |> render_change()
+
+      assert PersonalFinancial.Preferences.get_preferences(user.id).baseCurrency == "EUR"
+
+      # Two-step delete
+      view
+      |> form("form[phx-submit='request_delete_token']", %{"password" => pw})
+      |> render_submit()
+
+      assert render(view) =~ "Permanently delete account"
+
+      assert {:error, {:redirect, %{to: "/"}}} =
+               view |> element("button[phx-click='confirm_delete_account']") |> render_click()
+
+      assert is_nil(Accounts.find_user_by_username(user.username))
+    end
+  end
+
+  describe "Phoenix PubSub real-time updates from /api/* mutations" do
+    test "POST /api/assets live-updates an open OverviewLive dashboard without page refresh", %{conn: conn} do
+      {user, _pw} = create_user_fixture()
+      assess_user!(user)
+      {token, _} = create_session_fixture(user)
+
+      # Open OverviewLive in a simulated browser session
+      {:ok, view, initial_html} = live(with_session_cookie(conn, token), "/overview")
+      assert initial_html =~ "$0.00"
+
+      # Simulate an iOS / Android client posting a new asset via JSON API
+      api_conn =
+        build_conn()
+        |> with_session_cookie(token)
+        |> put_json_headers()
+        |> post("/api/assets", %{
+          "kind" => "asset",
+          "name" => "iOS Savings Account",
+          "category" => "bank_account",
+          "currency" => "USD",
+          "value" => 12_345.67,
+          "valuedAt" => Date.to_iso8601(Date.utc_today())
+        })
+
+      assert api_conn.status == 201
+
+      # LiveView receives {:user_event, :holdings_changed} and re-renders automatically!
+      updated_html = render(view)
+      assert updated_html =~ "$12,345.67"
+    end
+
+    test "POST /api/expenses live-updates an open ExpensesLive page without page refresh", %{conn: conn} do
+      {user, _pw} = create_user_fixture()
+      assess_user!(user)
+      {token, _} = create_session_fixture(user)
+
+      {:ok, view, initial_html} = live(with_session_cookie(conn, token), "/expenses")
+      assert initial_html =~ "No expenses recorded"
+
+      api_conn =
+        build_conn()
+        |> with_session_cookie(token)
+        |> put_json_headers()
+        |> post("/api/expenses", %{
+          "date" => Date.to_iso8601(Date.utc_today()),
+          "amount" => 88.50,
+          "currency" => "USD",
+          "category" => "groceries",
+          "description" => "Android Synced Groceries"
+        })
+
+      assert api_conn.status == 201
+
+      updated_html = render(view)
+      assert updated_html =~ "Android Synced Groceries"
+      assert updated_html =~ "$88.50"
+    end
+  end
+end

@@ -1,7 +1,9 @@
+#if DEBUG
 import SwiftUI
 
-/// Which wanaka_bff the app talks to. The Simulator reaches the Mac as
-/// `localhost`; a device needs the Mac's name or address on the same network.
+/// Which backend server the app talks to in Debug builds. The Simulator reaches
+/// the Mac as `localhost`; a physical device needs the Mac's name or address on
+/// the same network. Excluded from Release builds.
 struct ServerSettingsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -18,9 +20,9 @@ struct ServerSettingsView: View {
                         .noAutocapitalization()
                         .autocorrectionDisabled()
                 } header: {
-                    Text("BFF address")
+                    Text("Server address")
                 } footer: {
-                    Text("On a device use your Mac’s name, e.g. http://Your-Mac.local:4000/api (Mac and phone on the same Wi-Fi, wanaka_bff listening on all interfaces).")
+                    Text("On a device use your Mac’s name, e.g. http://Your-Mac.local:4000/api (Mac and phone on the same Wi-Fi, backend listening on all interfaces).")
                 }
                 Section {
                     Button("Use default (\(AppConfig.defaultServerURL.absoluteString))") {
@@ -46,3 +48,4 @@ struct ServerSettingsView: View {
         .presentationDetents([.medium])
     }
 }
+#endif

@@ -120,7 +120,9 @@ Big gradient "Add expense" button at the bottom of the month screen; the sheet f
 
 ## Server address / ATS
 
-`PF_SERVER_URL` build setting → `PFServerURL` Info.plist key (default `http://localhost:4000/api`, right for the Simulator). On a device, set it on the login screen ("Server: …") to the Mac on the same Wi-Fi, e.g. `http://Your-Mac.local:4000/api` (wanaka_bff listens on all interfaces). ATS allows plain HTTP only for local networking (`NSAllowsLocalNetworking`); a production BFF needs HTTPS.
+`PF_SERVER_URL` build setting → `PFServerURL` Info.plist key:
+- **Debug** (`PersonalFinancial/Info-Debug.plist`): defaults to `http://localhost:4000/api` (right for the Simulator and Mac). On a physical device, tap **"Server: …"** on the login screen (`ServerSettingsView`, `#if DEBUG` only) to point at your Mac on the same Wi-Fi, e.g. `http://Your-Mac.local:4000/api`. ATS allows plain HTTP only for local networking (`NSAllowsLocalNetworking: true`) in Debug builds.
+- **Release** (`PersonalFinancial/Info.plist`): defaults to `https://finance.wanaka.com.ar/api`, ignores any stored `serverURL` override, hides `ServerSettingsView`, and removes `NSAllowsLocalNetworking` / `NSLocalNetworkUsageDescription` so strict HTTPS ATS is enforced for TestFlight & App Store distribution.
 
 ## Gotchas
 

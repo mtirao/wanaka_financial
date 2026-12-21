@@ -1,0 +1,9 @@
+/_build/
+/deps/
+/test/
+/.git/
+/.gitignore
+/fly.toml
+/priv/static/lv-assets/
+/priv/static/cache_manifest.json
+.DS_Store

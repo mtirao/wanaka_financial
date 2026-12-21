@@ -32,11 +32,12 @@ class AppPreferences(private val context: Context) {
     val defaultServerUrl: String = BuildConfig.DEFAULT_SERVER_URL
 
     suspend fun getServerUrl(): String {
-        val stored = context.appDataStore.data.first()[KEY_SERVER_URL]
-        return stored?.takeIf { it.isNotBlank() } ?: defaultServerUrl
+        val stored = if (BuildConfig.DEBUG) context.appDataStore.data.first()[KEY_SERVER_URL] else null
+        return resolveEffectiveServerUrl(stored = stored, defaultUrl = defaultServerUrl, isDebug = BuildConfig.DEBUG)
     }
 
     suspend fun setServerUrl(url: String?) {
+        if (!BuildConfig.DEBUG) return
         context.appDataStore.edit { prefs ->
             if (url == null || url == defaultServerUrl) {
                 prefs.remove(KEY_SERVER_URL)
@@ -123,6 +124,15 @@ class AppPreferences(private val context: Context) {
         private val KEY_NUDGE_MINUTE = intPreferencesKey("nudge_minute")
         private val KEY_NUDGE_MESSAGE = stringPreferencesKey("nudge_message")
         private val KEY_NUDGE_NEXT_FIRE = longPreferencesKey("nudge_next_fire")
+
+        /**
+         * Resolves the effective server URL: Release builds always enforce [defaultUrl]
+         * and ignore any previously stored override.
+         */
+        fun resolveEffectiveServerUrl(stored: String?, defaultUrl: String, isDebug: Boolean): String {
+            if (!isDebug) return defaultUrl
+            return stored?.takeIf { it.isNotBlank() } ?: defaultUrl
+        }
 
         /**
          * Accepts `"host:port"`, `"http://host:port"`, or a full `".../api"` URL,

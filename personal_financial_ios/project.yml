@@ -37,6 +37,7 @@ targets:
       - path: PersonalFinancial
         excludes:
           - Resources/LaunchScreen.storyboard
+          - Info-Debug.plist
       - path: PersonalFinancial/Resources/LaunchScreen.storyboard
         destinationFilters: [iOS]
     dependencies:
@@ -56,14 +57,23 @@ targets:
         ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]: YES
         ENABLE_USER_SELECTED_FILES[sdk=macosx*]: readwrite
         ENABLE_HARDENED_RUNTIME[sdk=macosx*]: YES
-        # Backend API root (wanaka_personal_financial); the Simulator and the Mac app reach
-        # the Mac's backend as localhost.
-        PF_SERVER_URL: http://localhost:4000/api
+      configs:
+        Debug:
+          # Local dev backend; the Simulator and Mac app reach the Mac's backend as localhost.
+          PF_SERVER_URL: http://localhost:4000/api
+          INFOPLIST_FILE: PersonalFinancial/Info-Debug.plist
+        Release:
+          # Production HTTPS API for TestFlight & App Store distribution.
+          PF_SERVER_URL: https://finance.wanaka.com.ar/api
+          INFOPLIST_FILE: PersonalFinancial/Info.plist
     info:
       path: PersonalFinancial/Info.plist
       properties:
         CFBundleDisplayName: Expenses
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         PFServerURL: $(PF_SERVER_URL)
+        ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.finance
         UILaunchStoryboardName: LaunchScreen
         UIApplicationSceneManifest:
@@ -76,10 +86,6 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # Plain-HTTP access to the dev backend on localhost / *.local only (iOS and macOS).
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Connects to your Personal Financial server on this network.
         NSLocationWhenInUseUsageDescription: Optionally centers the store map picker near your current location.
         # Home Screen quick action (long-press the icon)
         UIApplicationShortcutItems:
@@ -114,3 +120,9 @@ schemes:
       config: Debug
       targets:
         - PersonalFinancialUITests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

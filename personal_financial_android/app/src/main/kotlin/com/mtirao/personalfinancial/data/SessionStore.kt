@@ -1,5 +1,6 @@
 package com.mtirao.personalfinancial.data
 
+import com.mtirao.personalfinancial.BuildConfig
 import com.mtirao.personalfinancial.core.model.AccountExportPayload
 import com.mtirao.personalfinancial.core.model.AssessmentInput
 import com.mtirao.personalfinancial.core.model.InvestorProfile
@@ -214,6 +215,7 @@ class SessionStore(
     }
 
     suspend fun setServerUrl(url: String?) {
+        if (!BuildConfig.DEBUG) return
         signOutLocally()
         preferencesStore.setServerUrl(url)
         val effective = preferencesStore.getServerUrl()

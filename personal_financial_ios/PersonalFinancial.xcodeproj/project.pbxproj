@@ -27,7 +27,7 @@
 		60BA8D4BC3D51471B6395BFA /* PersonalFinancialKit in Frameworks */ = {isa = PBXBuildFile; productRef = 65F97AF452F7FF346B204F6A /* PersonalFinancialKit */; };
 		623CD9B27B5EE4D2171DB8D0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A723B56F48602B01D6DF55C /* Assets.xcassets */; };
 		63A7C7CB1C79B453F0888DD6 /* ScreensUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310C2D40821DA753D21FBDB8 /* ScreensUITests.swift */; };
-		6615B9F568E7BA13A72C849F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = C7D94AB1C5BA9D9C7F551A9E /* LaunchScreen.storyboard */; platformFilters = (ios, ); };
+		6615B9F568E7BA13A72C849F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = C7D94AB1C5BA9D9C7F551A9E /* LaunchScreen.storyboard */; platformFilter = ios; };
 		689A89405D353E16B77EF620 /* LegalDocumentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AEB76E02CE2A86275E3137F /* LegalDocumentSheet.swift */; };
 		6D39D16AEF55E36378DF254B /* ProductEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC633442EEFE3CD03C5D6A25 /* ProductEditorSheet.swift */; };
 		727F13420123CF7D399C370D /* StoreMapPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30D8A49F24498B8F9652695 /* StoreMapPickerView.swift */; };
@@ -122,7 +122,7 @@
 		8805B6C14856E185395380D7 /* AssetDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetDetailView.swift; sourceTree = "<group>"; };
 		88365B104A22D2C27B50F832 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		94CD0C2360A362C652FB7B69 /* PersonalFinancialKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PersonalFinancialKit; path = Packages/PersonalFinancialKit; sourceTree = SOURCE_ROOT; };
-		973B82F21321A6796D561B81 /* PersonalFinancial.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PersonalFinancial.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		973B82F21321A6796D561B81 /* PersonalFinancial.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PersonalFinancial.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9AEB76E02CE2A86275E3137F /* LegalDocumentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentSheet.swift; sourceTree = "<group>"; };
 		A91C21DCD1DB3C00EA7C85A8 /* HoldingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldingsModel.swift; sourceTree = "<group>"; };
 		A93996B2FFCEE86FBF877B67 /* ForgotPasswordSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgotPasswordSheet.swift; sourceTree = "<group>"; };
@@ -676,15 +676,15 @@
 				"ENABLE_OUTGOING_NETWORK_CONNECTIONS[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				"ENABLE_USER_SELECTED_FILES[sdk=macosx*]" = readwrite;
-				INFOPLIST_FILE = PersonalFinancial/Info.plist;
+				INFOPLIST_FILE = "PersonalFinancial/Info-Debug.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PF_SERVER_URL = "http://localhost:4000/api";
-				PRODUCT_BUNDLE_IDENTIFIER = com.mtirao.PersonalFinancial;
+				PF_SERVER_URL = "https://wanaka-personal-financial-phx.fly.dev/api/\n";
+				PRODUCT_BUNDLE_IDENTIFIER = ar.com.wanaka.PersonalFinancial;
 				PRODUCT_NAME = PersonalFinancial;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -732,8 +732,8 @@
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PF_SERVER_URL = "http://localhost:4000/api";
-				PRODUCT_BUNDLE_IDENTIFIER = com.mtirao.PersonalFinancial;
+				PF_SERVER_URL = "https://wanaka-personal-financial-phx.fly.dev/api";
+				PRODUCT_BUNDLE_IDENTIFIER = ar.com.wanaka.PersonalFinancial;
 				PRODUCT_NAME = PersonalFinancial;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
