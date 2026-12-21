@@ -1,12 +1,15 @@
 defmodule PersonalFinancialWeb.HoldingsLive do
   @moduledoc """
   Assets (`/assets`) and Debts (`/debts`) LiveView:
-  summary total converted to base currency, sorted list of holdings with native
-  and base-converted hints, change badges, and investor-profile-gated Add modal.
+  summary total converted to base currency (multiplying equity price × shares),
+  sorted list of holdings with native and base-converted hints, change badges,
+  and investor-profile-gated Add modal with live Yahoo Finance quote fetch for
+  equity assets.
   """
   use PersonalFinancialWeb, :live_view
 
   alias PersonalFinancial.{Events, Fx, Holdings, InvestorProfiles, Preferences}
+  alias PersonalFinancial.Equities.Service, as: EquityService
   alias PersonalFinancialWeb.LiveAuth
 
   @impl true
@@ -19,7 +22,13 @@ defmodule PersonalFinancialWeb.HoldingsLive do
      |> assign(:show_modal, false)
      |> assign(:gate_error, false)
      |> assign(:modal_error, nil)
-     |> assign(:form_category, "bank_account")}
+     |> assign(:form_category, "bank_account")
+     |> assign(:form_name, "")
+     |> assign(:form_value, "")
+     |> assign(:form_quantity, "")
+     |> assign(:quote_loading, false)
+     |> assign(:quote_info, nil)
+     |> assign(:quote_error, nil)}
   end
 
   @impl true
@@ -32,6 +41,48 @@ defmodule PersonalFinancialWeb.HoldingsLive do
      socket
      |> assign(:base_currency, base_currency)
      |> load_holdings()}
+  end
+
+  def handle_info({:fetch_quote, raw_ticker}, socket) do
+    uid = socket.assigns.current_user.user_id
+
+    case EquityService.normalize_ticker(raw_ticker) do
+      {:error, msg} ->
+        {:noreply, assign(socket, quote_loading: false, quote_error: msg, quote_info: nil)}
+
+      {:ok, ticker} ->
+        case EquityService.analyze_tickers_for_user(uid, false, [ticker]) do
+          {:ok, [insight | _]} ->
+            px = Float.round(insight.indicators.close * 1.0, 2)
+
+            {:noreply,
+             assign(socket,
+               quote_loading: false,
+               quote_error: nil,
+               quote_info: "#{insight.ticker} latest close: #{:erlang.float_to_binary(px, decimals: 2)} (#{insight.emoji} #{insight.signal})",
+               form_value: :erlang.float_to_binary(px, decimals: 2)
+             )}
+
+          {:ok, []} ->
+            {:noreply,
+             assign(socket,
+               quote_loading: false,
+               quote_error: "No market data found for #{ticker}. Enter a Yahoo Finance ticker (e.g. AAPL, VOO, BBVA.MC).",
+               quote_info: nil
+             )}
+
+          {:error, {:market_data_unavailable, _, reason}} ->
+            {:noreply,
+             assign(socket,
+               quote_loading: false,
+               quote_error: "Market data unavailable (#{reason || "try again shortly"}).",
+               quote_info: nil
+             )}
+
+          {:error, _} ->
+            {:noreply, assign(socket, quote_loading: false, quote_error: "Could not fetch quote for #{ticker}.", quote_info: nil)}
+        end
+    end
   end
 
   def handle_info({:user_event, _}, socket), do: {:noreply, socket}
@@ -58,6 +109,9 @@ defmodule PersonalFinancialWeb.HoldingsLive do
       |> assign(:show_modal, false)
       |> assign(:gate_error, false)
       |> assign(:modal_error, nil)
+      |> assign(:quote_loading, false)
+      |> assign(:quote_info, nil)
+      |> assign(:quote_error, nil)
       |> load_holdings()
 
     {:noreply, socket}
@@ -74,7 +128,13 @@ defmodule PersonalFinancialWeb.HoldingsLive do
          |> assign(:show_modal, true)
          |> assign(:gate_error, false)
          |> assign(:modal_error, nil)
-         |> assign(:form_category, hd(socket.assigns.categories))}
+         |> assign(:form_category, hd(socket.assigns.categories))
+         |> assign(:form_name, "")
+         |> assign(:form_value, "")
+         |> assign(:form_quantity, "")
+         |> assign(:quote_loading, false)
+         |> assign(:quote_info, nil)
+         |> assign(:quote_error, nil)}
 
       _ ->
         {:noreply,
@@ -86,11 +146,40 @@ defmodule PersonalFinancialWeb.HoldingsLive do
   end
 
   def handle_event("close_modal", _params, socket) do
-    {:noreply, assign(socket, show_modal: false, gate_error: false, modal_error: nil)}
+    {:noreply,
+     assign(socket,
+       show_modal: false,
+       gate_error: false,
+       modal_error: nil,
+       quote_loading: false,
+       quote_info: nil,
+       quote_error: nil
+     )}
   end
 
   def handle_event("category_changed", %{"category" => cat}, socket) do
-    {:noreply, assign(socket, :form_category, cat)}
+    {:noreply, assign(socket, form_category: cat, quote_info: nil, quote_error: nil)}
+  end
+
+  def handle_event("form_changed", params, socket) do
+    {:noreply,
+     assign(socket,
+       form_name: Map.get(params, "name", socket.assigns.form_name),
+       form_category: Map.get(params, "category", socket.assigns.form_category),
+       form_value: Map.get(params, "value", socket.assigns.form_value),
+       form_quantity: Map.get(params, "quantity", socket.assigns.form_quantity)
+     )}
+  end
+
+  def handle_event("fetch_quote", _params, socket) do
+    raw = String.trim(socket.assigns.form_name || "")
+
+    if raw == "" do
+      {:noreply, assign(socket, quote_error: "Enter a ticker symbol first (e.g. AAPL, VOO, MSFT).", quote_info: nil)}
+    else
+      send(self(), {:fetch_quote, raw})
+      {:noreply, assign(socket, quote_loading: true, quote_error: nil, quote_info: nil)}
+    end
   end
 
   def handle_event("save_holding", params, socket) do
@@ -118,6 +207,8 @@ defmodule PersonalFinancialWeb.HoldingsLive do
                socket
                |> assign(:show_modal, false)
                |> assign(:modal_error, nil)
+               |> assign(:quote_info, nil)
+               |> assign(:quote_error, nil)
                |> put_flash(:info, "#{socket.assigns.singular} added.")
                |> load_holdings()}
 
@@ -152,21 +243,25 @@ defmodule PersonalFinancialWeb.HoldingsLive do
     enriched =
       raw_items
       |> Enum.map(fn item ->
-        val = to_float(item.currentValue)
-        prev = if item.previousValue, do: to_float(item.previousValue), else: nil
-        qty = if item.quantity, do: to_float(item.quantity), else: nil
+        unit_val = to_float(item.currentValue)
+        prev_unit = if item.previousValue, do: to_float(item.previousValue), else: nil
+        qty = if item.category == "equity" and not is_nil(item.quantity), do: to_float(item.quantity), else: nil
+        mult = qty || 1.0
+
+        total_val = Float.round(unit_val * mult, 2)
+        prev_total = if prev_unit, do: Float.round(prev_unit * mult, 2), else: nil
 
         base_val =
           case Fx.Math.to_base(fx, item.currency) do
             nil -> nil
-            factor -> Float.round(val * factor, 2)
+            factor -> Float.round(total_val * factor, 2)
           end
 
-        delta = if prev, do: Float.round(val - prev, 2), else: nil
+        delta = if prev_total, do: Float.round(total_val - prev_total, 2), else: nil
 
         delta_pct =
-          if prev && prev > 0.0 do
-            Float.round((val - prev) / prev * 100.0, 1)
+          if prev_total && prev_total > 0.0 do
+            Float.round((total_val - prev_total) / prev_total * 100.0, 1)
           else
             nil
           end
@@ -178,7 +273,8 @@ defmodule PersonalFinancialWeb.HoldingsLive do
           currency: item.currency,
           notes: item.notes,
           quantity: qty,
-          current_value: val,
+          unit_value: unit_val,
+          current_value: total_val,
           current_date: item.currentValueDate,
           base_value: base_val,
           delta: delta,
@@ -345,7 +441,7 @@ defmodule PersonalFinancialWeb.HoldingsLive do
                   </span>
                   <%= if item.quantity do %>
                     <span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
-                      {format_qty(item.quantity)} shares
+                      {format_qty(item.quantity)} shares · {format_money(item.unit_value, item.currency)}/sh
                     </span>
                   <% end %>
                 </div>
@@ -390,7 +486,7 @@ defmodule PersonalFinancialWeb.HoldingsLive do
 
       <%= if @show_modal do %>
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div class="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+          <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div class="flex items-center justify-between">
               <h2 class="text-lg font-semibold text-slate-900 dark:text-white">Add {@singular}</h2>
               <button
@@ -408,16 +504,37 @@ defmodule PersonalFinancialWeb.HoldingsLive do
               </div>
             <% end %>
 
-            <form phx-submit="save_holding" class="mt-5 space-y-4">
+            <%= if @quote_error do %>
+              <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                {@quote_error}
+              </div>
+            <% end %>
+
+            <%= if @quote_info do %>
+              <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                {@quote_info}
+              </div>
+            <% end %>
+
+            <form id="add-holding-form" phx-change="form_changed" phx-submit="save_holding" class="mt-5 space-y-4">
               <div>
-                <label for="holding_name" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Name</label>
+                <label for="holding_name" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  {if @kind == "asset" and @form_category == "equity", do: "Ticker / stock name", else: "Name"}
+                </label>
                 <input
                   id="holding_name"
                   name="name"
                   type="text"
                   required
                   maxlength="80"
-                  placeholder={if @kind == "asset", do: "e.g. Checking account, Vanguard S&P 500", else: "e.g. Home mortgage, Auto loan"}
+                  value={@form_name}
+                  placeholder={
+                    cond do
+                      @kind == "asset" and @form_category == "equity" -> "e.g. AAPL, MSFT, VOO, BBVA.MC"
+                      @kind == "asset" -> "e.g. Checking account, Emergency cash"
+                      true -> "e.g. Home mortgage, Auto loan"
+                    end
+                  }
                   class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
               </div>
@@ -451,11 +568,45 @@ defmodule PersonalFinancialWeb.HoldingsLive do
                 </div>
               </div>
 
+              <%= if @form_category == "equity" do %>
+                <div>
+                  <label for="holding_quantity" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                    Shares / units <span class="text-xs font-normal text-slate-400">(optional)</span>
+                  </label>
+                  <input
+                    id="holding_quantity"
+                    name="quantity"
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={@form_quantity}
+                    placeholder="e.g. 12.5"
+                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                </div>
+              <% end %>
+
               <div class="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label for="holding_value" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    {if @kind == "asset", do: "Current value", else: "Amount owed"}
-                  </label>
+                  <div class="flex items-center justify-between gap-2">
+                    <label for="holding_value" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      {cond do
+                        @kind != "asset" -> "Amount owed"
+                        @form_category == "equity" and String.trim(@form_quantity) != "" -> "Price per share"
+                        true -> "Current value"
+                      end}
+                    </label>
+                    <%= if @kind == "asset" and @form_category == "equity" do %>
+                      <button
+                        type="button"
+                        phx-click="fetch_quote"
+                        disabled={@quote_loading}
+                        class="rounded-lg bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-500/15 dark:text-brand-300"
+                      >
+                        {if @quote_loading, do: "Fetching…", else: "Fetch Yahoo price"}
+                      </button>
+                    <% end %>
+                  </div>
                   <input
                     id="holding_value"
                     name="value"
@@ -463,6 +614,7 @@ defmodule PersonalFinancialWeb.HoldingsLive do
                     step="0.01"
                     min="0"
                     required
+                    value={@form_value}
                     placeholder="0.00"
                     class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   />
@@ -480,23 +632,6 @@ defmodule PersonalFinancialWeb.HoldingsLive do
                   />
                 </div>
               </div>
-
-              <%= if @form_category == "equity" do %>
-                <div>
-                  <label for="holding_quantity" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    Shares / units <span class="text-xs font-normal text-slate-400">(optional)</span>
-                  </label>
-                  <input
-                    id="holding_quantity"
-                    name="quantity"
-                    type="number"
-                    step="any"
-                    min="0"
-                    placeholder="e.g. 12.5"
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-              <% end %>
 
               <div>
                 <label for="holding_notes" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
