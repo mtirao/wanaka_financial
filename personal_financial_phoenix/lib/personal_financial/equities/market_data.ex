@@ -6,7 +6,10 @@ defmodule PersonalFinancial.Equities.MarketData do
   """
 
   @yahoo_hosts ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]
-  @yahoo_ua "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  # Yahoo Finance's edge WAF rejects spoofed browser User-Agents whose TLS
+  # fingerprint does not match Chrome/Firefox with immediate HTTP 429; an
+  # honest client identifier succeeds cleanly from both residential and cloud IPs.
+  @yahoo_ua "WanakaPersonalFinancial/1.0"
 
   def parse_provider_order(raw) when is_binary(raw) do
     trimmed = raw |> String.trim() |> String.downcase()
@@ -78,25 +81,57 @@ defmodule PersonalFinancial.Equities.MarketData do
 
   def parse_yahoo_chart(raw) when is_binary(raw) do
     with {:ok, %{"chart" => %{"result" => [first | _]}}} <- Jason.decode(raw),
-         %{"indicators" => %{"quote" => [quote_map | _]}} <- first do
-      closes = Map.get(quote_map, "close") || []
-      volumes = Map.get(quote_map, "volume") || []
+         %{"indicators" => indicators} <- first do
+      quote_map =
+        case Map.get(indicators, "quote") do
+          [q | _] when is_map(q) -> q
+          _ -> %{}
+        end
 
-      bars =
-        Enum.zip(closes, volumes)
-        |> Enum.flat_map(fn
-          {c, v} when is_number(c) and c > 0 ->
-            [%{close: c * 1.0, volume: if(is_number(v) and v >= 0, do: v * 1.0, else: 0.0)}]
+      adj_closes =
+        case Map.get(indicators, "adjclose") do
+          [%{"adjclose" => list} | _] when is_list(list) -> list
+          _ -> []
+        end
 
-          _ ->
-            []
-        end)
+      raw_closes = Map.get(quote_map, "close") || []
+      raw_volumes = Map.get(quote_map, "volume") || []
+
+      n = max(length(raw_closes), length(adj_closes))
+      bars = extract_yahoo_bars(n, adj_closes, raw_closes, raw_volumes)
 
       {:ok, bars}
     else
       _ -> {:error, :invalid_payload}
     end
   end
+
+  defp extract_yahoo_bars(0, _adjs, _closes, _vols), do: []
+
+  defp extract_yahoo_bars(k, adjs, closes, vols) do
+    {a, adjs_rest} = pop_list(adjs)
+    {c, closes_rest} = pop_list(closes)
+    {v, vols_rest} = pop_list(vols)
+
+    picked_close =
+      cond do
+        is_number(a) and a > 0 -> a * 1.0
+        is_number(c) and c > 0 -> c * 1.0
+        true -> nil
+      end
+
+    picked_vol = if is_number(v) and v >= 0, do: v * 1.0, else: 0.0
+
+    rest = extract_yahoo_bars(k - 1, adjs_rest, closes_rest, vols_rest)
+
+    case picked_close do
+      nil -> rest
+      px -> [%{close: px, volume: picked_vol} | rest]
+    end
+  end
+
+  defp pop_list([h | t]), do: {h, t}
+  defp pop_list([]), do: {nil, []}
 
   # ------------------------------------------------------------------ Twelve Data
 

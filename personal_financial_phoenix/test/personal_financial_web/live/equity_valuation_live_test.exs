@@ -121,4 +121,23 @@ defmodule PersonalFinancialWeb.EquityValuationLiveTest do
     assert val_modal_html =~ ~s(value="130.00")
     assert val_modal_html =~ "Market close (MSFT"
   end
+
+  test "MarketData.parse_yahoo_chart prefers adjclose and falls back to raw close" do
+    payload =
+      Jason.encode!(%{
+        "chart" => %{
+          "result" => [
+            %{
+              "indicators" => %{
+                "quote" => [%{"close" => [100.0, 105.0, nil], "volume" => [1000, nil, 500]}],
+                "adjclose" => [%{"adjclose" => [98.5, nil, nil]}]
+              }
+            }
+          ]
+        }
+      })
+
+    {:ok, bars} = PersonalFinancial.Equities.MarketData.parse_yahoo_chart(payload)
+    assert bars == [%{close: 98.5, volume: 1000.0}, %{close: 105.0, volume: 0.0}]
+  end
 end

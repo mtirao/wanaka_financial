@@ -249,15 +249,22 @@ defmodule PersonalFinancialWeb.ProfileLive do
         </div>
 
         <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <h2 class="text-base font-semibold text-slate-900 dark:text-white">Data portability</h2>
+          <h2 class="text-base font-semibold text-slate-900 dark:text-white">Data &amp; privacy</h2>
           <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Download a complete JSON backup of your account, holdings, expenses, shopping, and nudges.</p>
-          <a
-            href="/api/account/export"
-            download
-            class="mt-4 inline-block rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            Download JSON export
-          </a>
+          <div class="mt-4 flex flex-wrap items-center gap-3">
+            <a
+              href="/api/account/export"
+              download
+              class="inline-block rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Download JSON export
+            </a>
+          </div>
+          <div class="mt-4 flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+            <a href="/privacy" class="font-medium text-brand-600 hover:underline dark:text-brand-400">Privacy Policy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms" class="font-medium text-brand-600 hover:underline dark:text-brand-400">Terms of Service</a>
+          </div>
         </div>
       </div>
 

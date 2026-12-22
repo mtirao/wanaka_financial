@@ -24,6 +24,24 @@ defmodule PersonalFinancialWeb.CoreLiveTest do
       {user, _pw} = create_user_fixture()
       {:ok, _view, auth_html} = live(sign_in_conn(conn, user), "/")
       assert auth_html =~ "Open dashboard"
+      assert auth_html =~ "/privacy"
+      assert auth_html =~ "/terms"
+    end
+
+    test "GET /privacy and /terms render legal documents for both guests and signed-in users", %{conn: conn} do
+      {:ok, _view, priv_html} = live(conn, "/privacy")
+      assert priv_html =~ "Privacy Policy"
+      assert priv_html =~ "support@wanaka.com.ar"
+      assert priv_html =~ "Back to home"
+
+      {:ok, _view, terms_html} = live(conn, "/terms")
+      assert terms_html =~ "Terms of Service"
+      assert terms_html =~ "Not financial, investment, legal, or tax advice"
+
+      {user, _pw} = create_user_fixture()
+      {:ok, _view, authed_priv} = live(sign_in_conn(conn, user), "/privacy")
+      assert authed_priv =~ "Privacy Policy"
+      assert authed_priv =~ "Back to profile"
     end
 
     test "unauthenticated protected LiveViews redirect to /login", %{conn: conn} do

@@ -22,25 +22,25 @@ defmodule PersonalFinancialWeb.HomeLive do
           </div>
           <div class="flex items-center gap-3">
             <%= if @current_user do %>
-              <.link
-                navigate="/overview"
+              <a
+                href="/overview"
                 class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
               >
                 Open dashboard
-              </.link>
+              </a>
             <% else %>
-              <.link
-                navigate="/login"
+              <a
+                href="/login"
                 class="rounded-xl px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Sign in
-              </.link>
-              <.link
-                navigate="/register"
+              </a>
+              <a
+                href="/register"
                 class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700"
               >
                 Get started
-              </.link>
+              </a>
             <% end %>
           </div>
         </header>
@@ -59,19 +59,19 @@ defmodule PersonalFinancialWeb.HomeLive do
           </p>
           <div class="mt-8 flex flex-wrap justify-center gap-3">
             <%= if @current_user do %>
-              <.link
-                navigate="/overview"
+              <a
+                href="/overview"
                 class="rounded-xl bg-gradient-to-r from-brand-600 to-sky-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:from-brand-700 hover:to-sky-700"
               >
                 Go to Overview →
-              </.link>
+              </a>
             <% else %>
-              <.link
-                navigate="/login"
+              <a
+                href="/login"
                 class="rounded-xl bg-gradient-to-r from-brand-600 to-sky-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:from-brand-700 hover:to-sky-700"
               >
                 Sign in to your account →
-              </.link>
+              </a>
             <% end %>
           </div>
         </section>
@@ -96,6 +96,18 @@ defmodule PersonalFinancialWeb.HomeLive do
             </p>
           </div>
         </section>
+
+        <footer class="mt-20 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <p>© {Date.utc_today().year} Wanaka Personal Financial. Informational tracking — not financial advice.</p>
+          <div class="flex items-center gap-4">
+            <.link navigate="/privacy" class="font-medium hover:text-slate-900 dark:hover:text-white">
+              Privacy Policy
+            </.link>
+            <.link navigate="/terms" class="font-medium hover:text-slate-900 dark:hover:text-white">
+              Terms of Service
+            </.link>
+          </div>
+        </footer>
       </div>
     </div>
     """

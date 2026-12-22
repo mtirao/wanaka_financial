@@ -38,6 +38,8 @@ defmodule PersonalFinancialWeb.Router do
     live_session :public,
       on_mount: [{PersonalFinancialWeb.LiveAuth, :mount_current_user}] do
       live "/", HomeLive, :index
+      live "/privacy", LegalLive, :privacy
+      live "/terms", LegalLive, :terms
     end
 
     live_session :guest,

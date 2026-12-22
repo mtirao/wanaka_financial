@@ -240,6 +240,12 @@ defmodule PersonalFinancialWeb.AuthLive do
                   >
                     Create account
                   </button>
+                  <p class="text-center text-xs text-slate-500 dark:text-slate-400">
+                    By creating an account you agree to our
+                    <a href="/terms" class="font-medium text-brand-600 hover:underline dark:text-brand-400">Terms of Service</a>
+                    and
+                    <a href="/privacy" class="font-medium text-brand-600 hover:underline dark:text-brand-400">Privacy Policy</a>.
+                  </p>
                 </form>
               <% end %>
               <p class="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">
@@ -323,6 +329,12 @@ defmodule PersonalFinancialWeb.AuthLive do
               <% end %>
           <% end %>
         </div>
+
+        <p class="mt-6 flex items-center justify-center gap-4 text-xs text-slate-400">
+          <a href="/privacy" class="hover:text-slate-600 dark:hover:text-slate-200">Privacy Policy</a>
+          <span aria-hidden="true">·</span>
+          <a href="/terms" class="hover:text-slate-600 dark:hover:text-slate-200">Terms of Service</a>
+        </p>
       </div>
     </div>
     """
