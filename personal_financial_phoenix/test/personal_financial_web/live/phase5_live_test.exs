@@ -160,10 +160,18 @@ defmodule PersonalFinancialWeb.Phase5LiveTest do
   end
 
   describe "InvestorProfileLive" do
-    test "submits risk assessment and clears investor profile standing banner", %{conn: conn} do
+    test "shows empty state before assessment, submits risk assessment, and renders full profile cards", %{conn: conn} do
       {user, _pw} = create_user_fixture()
+
+      # Visiting without ?assess=1 shows the discovery empty state
+      {:ok, _empty_view, empty_html} = live(sign_in_conn(conn, user), "/investor-profile")
+      assert empty_html =~ "Discover your investor profile"
+      assert empty_html =~ "Take the assessment"
+
       {:ok, view, html} = live(sign_in_conn(conn, user), "/investor-profile?assess=1")
       assert html =~ "Investor Risk Assessment"
+      assert html =~ "Your finances"
+      assert html =~ "Your attitude to risk"
 
       view
       |> form("form[phx-submit='submit_assessment']", %{
@@ -179,7 +187,15 @@ defmodule PersonalFinancialWeb.Phase5LiveTest do
       |> render_submit()
 
       saved = render(view)
+      assert saved =~ "Your risk profile"
+      assert saved =~ "How it was scored"
+      assert saved =~ "Financial capacity"
+      assert saved =~ "Risk tolerance"
       assert saved =~ "Target allocation"
+      assert saved =~ "Your answers"
+      assert saved =~ "20 years"
+      assert saved =~ "6 months"
+      assert saved =~ "Buy more"
       assert saved =~ "Retake assessment"
       refute saved =~ "Complete your investor profile before adding"
     end
