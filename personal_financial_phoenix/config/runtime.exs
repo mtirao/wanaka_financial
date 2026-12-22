@@ -150,10 +150,21 @@ if config_env() != :test do
     provider_429_cooldown_seconds:
       parse_int.("EQUITY_PROVIDER_429_COOLDOWN_SECONDS", Keyword.get(eq_defaults, :provider_429_cooldown_seconds, 60)),
     ai_enabled: parse_bool.("EQUITY_AI_ENABLED", Keyword.get(eq_defaults, :ai_enabled, true)),
+    ai_provider:
+      PersonalFinancial.Equities.Service.parse_ai_provider(
+        System.get_env("EQUITY_AI_PROVIDER") || Keyword.get(eq_defaults, :ai_provider, :anthropic)
+      ),
     ai_model: System.get_env("EQUITY_AI_MODEL") || Keyword.get(eq_defaults, :ai_model, "claude-sonnet-5-5"),
+    gemini_model: System.get_env("EQUITY_GEMINI_MODEL") || Keyword.get(eq_defaults, :gemini_model, "gemini-4-hydrogen"),
+    antigravity_agent:
+      System.get_env("EQUITY_ANTIGRAVITY_AGENT") ||
+        Keyword.get(eq_defaults, :antigravity_agent, "antigravity-preview-09-2026"),
+    antigravity_model:
+      System.get_env("EQUITY_ANTIGRAVITY_MODEL") || Keyword.get(eq_defaults, :antigravity_model, "gemini-4-hydrogen"),
     ai_quota_hourly: parse_int.("EQUITY_AI_QUOTA_HOURLY", Keyword.get(eq_defaults, :ai_quota_hourly, 15)),
     ai_quota_daily: parse_int.("EQUITY_AI_QUOTA_DAILY", Keyword.get(eq_defaults, :ai_quota_daily, 50)),
     anthropic_api_key: System.get_env("ANTHROPIC_API_KEY"),
+    gemini_api_key: System.get_env("GEMINI_API_KEY"),
     twelvedata_api_key: System.get_env("TWELVEDATA_API_KEY"),
     eodhd_api_key: System.get_env("EODHD_API_KEY")
 end

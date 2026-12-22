@@ -38,10 +38,13 @@ struct EquityInsightsSheet: View {
                     VStack(spacing: 14) {
                         ProgressView()
                             .controlSize(.large)
-                        Text("Fetching market data & AI analysis for \(ticker)…")
+                        Text("Fetching market data & generating narrative via \(session.preferences.equityAiProvider.shortLabel) (\(session.preferences.effectiveAiModel))…")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
+                        Text("Analyzing \(ticker)")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(32)
@@ -113,6 +116,19 @@ struct EquityInsightsSheet: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if isRefreshing {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Refreshing via \(session.preferences.equityAiProvider.shortLabel) (\(session.preferences.effectiveAiModel))…")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
                 // Hero: latest per-share market close (+ position total when quantity is set) + signal pill
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 12) {
@@ -171,7 +187,10 @@ struct EquityInsightsSheet: View {
                 // AI narrative
                 if let summary = insight.aiSummary, !summary.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("AI Summary", systemImage: "sparkles")
+                        Label(
+                            "AI Summary · \(session.preferences.equityAiProvider.shortLabel) (\(session.preferences.effectiveAiModel))",
+                            systemImage: "sparkles"
+                        )
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Color.brand)
                             .textCase(.uppercase)

@@ -7,6 +7,7 @@ defmodule PersonalFinancial.Release do
   @app :personal_financial
 
   alias PersonalFinancial.{Accounts, Email}
+  alias PersonalFinancial.Equities.DailySync, as: EquityDailySync
   alias PersonalFinancial.Fx.Cache, as: FxCache
 
   def migrate do
@@ -135,6 +136,18 @@ defmodule PersonalFinancial.Release do
           IO.puts(:stderr, "Invalid date range (expected YYYY-MM-DD): #{from_iso} .. #{to_iso}")
           System.halt(1)
       end
+    end)
+  end
+
+  def sync_equity_valuations do
+    with_repos(fn ->
+      if is_nil(Process.whereis(FxCache)), do: {:ok, _} = FxCache.start_link()
+      {:ok, summary} = EquityDailySync.sync_all()
+
+      IO.puts(
+        "Equity daily sync complete: eligible=#{summary.eligible} unique_tickers=#{summary.unique_tickers} " <>
+          "updated=#{summary.updated} unchanged=#{summary.unchanged} skipped=#{summary.skipped} failed=#{summary.failed}"
+      )
     end)
   end
 

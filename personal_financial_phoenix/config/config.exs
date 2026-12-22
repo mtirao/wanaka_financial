@@ -38,13 +38,14 @@ config :personal_financial, Oban,
   engine: Oban.Engines.Basic,
   repo: PersonalFinancial.Repo,
   notifier: Oban.Notifiers.PG,
-  queues: [default: 5, mailers: 5, fx: 2],
+  queues: [default: 5, mailers: 5, fx: 2, equities: 1],
   plugins: [
     {Oban.Plugins.Pruner, max_age: 60 * 60 * 24 * 7},
     {Oban.Plugins.Cron,
      crontab: [
        {"0 * * * *", PersonalFinancial.Workers.SessionCleanupWorker},
-       {"15 0 * * *", PersonalFinancial.Workers.FxSnapshotWorker}
+       {"15 0 * * *", PersonalFinancial.Workers.FxSnapshotWorker},
+       {"30 22 * * *", PersonalFinancial.Workers.EquityValuationWorker}
      ]}
   ]
 
@@ -100,10 +101,15 @@ config :personal_financial, :equity,
   providers: [:yahoo, :twelvedata, :eodhd],
   provider_429_cooldown_seconds: 60,
   ai_enabled: true,
+  ai_provider: :anthropic,
   ai_model: "claude-sonnet-5-5",
+  gemini_model: "gemini-4-hydrogen",
+  antigravity_agent: "antigravity-preview-09-2026",
+  antigravity_model: "gemini-4-hydrogen",
   ai_quota_hourly: 15,
   ai_quota_daily: 50,
   anthropic_api_key: nil,
+  gemini_api_key: nil,
   twelvedata_api_key: nil,
   eodhd_api_key: nil
 

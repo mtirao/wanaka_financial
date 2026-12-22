@@ -186,10 +186,31 @@ final class SessionStore {
 
     func setBaseCurrency(_ code: String) async throws {
         let previous = preferences
-        preferences = Preferences(baseCurrency: code)               // optimistic, like the web app
+        let next = Preferences(
+            baseCurrency: code,
+            equityAiProvider: previous.equityAiProvider,
+            equityAiModel: previous.equityAiModel
+        )
+        preferences = next               // optimistic, like the web app
         do {
-            preferences = try await run { try await $0.updatePreferences(Preferences(baseCurrency: code)) }
+            preferences = try await run { try await $0.updatePreferences(next) }
             SessionCache.baseCurrency = preferences.baseCurrency
+        } catch {
+            preferences = previous
+            throw error
+        }
+    }
+
+    func setEquityAI(provider: EquityAIProvider, model: String?) async throws {
+        let previous = preferences
+        let next = Preferences(
+            baseCurrency: previous.baseCurrency,
+            equityAiProvider: provider,
+            equityAiModel: model
+        )
+        preferences = next
+        do {
+            preferences = try await run { try await $0.updatePreferences(next) }
         } catch {
             preferences = previous
             throw error

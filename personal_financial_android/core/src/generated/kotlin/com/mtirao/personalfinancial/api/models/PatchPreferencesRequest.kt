@@ -24,13 +24,21 @@ import kotlinx.serialization.Contextual
  * 
  *
  * @param baseCurrency 
+ * @param equityAiModel 
+ * @param equityAiProvider 
  */
 @Serializable
 
 data class PatchPreferencesRequest (
 
     @SerialName(value = "baseCurrency")
-    val baseCurrency: kotlin.String? = null
+    val baseCurrency: kotlin.String? = null,
+
+    @SerialName(value = "equityAiModel")
+    val equityAiModel: kotlin.String? = null,
+
+    @SerialName(value = "equityAiProvider")
+    val equityAiProvider: kotlin.String? = null
 
 ) {
 

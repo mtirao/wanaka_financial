@@ -10,11 +10,80 @@
   --color-brand-500: #10b981;
   --color-brand-600: #059669;
   --color-brand-700: #047857;
+
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-float-delayed: float 6s ease-in-out 1.5s infinite;
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
 }
 
 html,
 body {
   height: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float,
+  .animate-float-delayed,
+  .wanaka-progress-shimmer {
+    animation: none;
+  }
+}
+
+@keyframes wanaka-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.wanaka-progress-shimmer {
+  animation: wanaka-indeterminate 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Automatic visual feedback whenever LiveView is awaiting a server reply */
+.phx-click-loading,
+.phx-submit-loading button[type="submit"],
+.phx-change-loading {
+  cursor: progress !important;
+  opacity: 0.72;
+  transition: opacity 120ms ease;
+}
+
+.phx-click-loading::before,
+.phx-submit-loading button[type="submit"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.45em;
+  vertical-align: -0.12em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: wanaka-spin 0.65s linear infinite;
+}
+
+@keyframes wanaka-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 body {

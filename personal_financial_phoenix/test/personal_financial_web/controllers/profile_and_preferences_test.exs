@@ -63,12 +63,12 @@ defmodule PersonalFinancialWeb.ProfileAndPreferencesTest do
     assert updated["city"] == "Zurich"
   end
 
-  test "preferences defaults to USD and supports PUT and PATCH", %{conn: conn} do
+  test "preferences defaults to USD and supports PUT and PATCH including AI provider", %{conn: conn} do
     {user, _} = create_user_fixture()
     {token, _} = create_session_fixture(user)
 
     assert conn |> with_session_cookie(token) |> get("/api/preferences") |> json_response(200) ==
-             %{"baseCurrency" => "USD"}
+             %{"baseCurrency" => "USD", "equityAiProvider" => "anthropic", "equityAiModel" => nil}
 
     # Invalid currency code -> 422
     resp_bad =
@@ -79,25 +79,53 @@ defmodule PersonalFinancialWeb.ProfileAndPreferencesTest do
 
     assert json_response(resp_bad, 422)["errorCode"] == "VALIDATION_FAILED"
 
-    # PUT EUR
+    # Invalid AI provider -> 422
+    resp_bad_ai =
+      build_conn()
+      |> with_session_cookie(token)
+      |> put_json_headers()
+      |> patch("/api/preferences", %{"equityAiProvider" => "openai"})
+
+    assert json_response(resp_bad_ai, 422)["errorCode"] == "VALIDATION_FAILED"
+
+    # PUT EUR (backward-compatible payload without AI fields preserves default)
     assert build_conn()
            |> with_session_cookie(token)
            |> put_json_headers()
            |> put("/api/preferences", %{"baseCurrency" => "EUR"})
-           |> json_response(200) == %{"baseCurrency" => "EUR"}
+           |> json_response(200) == %{"baseCurrency" => "EUR", "equityAiProvider" => "anthropic", "equityAiModel" => nil}
 
     # Empty PATCH preserves EUR
     assert build_conn()
            |> with_session_cookie(token)
            |> put_json_headers()
            |> patch("/api/preferences", %{})
-           |> json_response(200) == %{"baseCurrency" => "EUR"}
+           |> json_response(200) == %{"baseCurrency" => "EUR", "equityAiProvider" => "anthropic", "equityAiModel" => nil}
 
-    # PATCH GBP
+    # PATCH GBP + Gemini provider + model override
     assert build_conn()
            |> with_session_cookie(token)
            |> put_json_headers()
-           |> patch("/api/preferences", %{"baseCurrency" => "GBP"})
-           |> json_response(200) == %{"baseCurrency" => "GBP"}
+           |> patch("/api/preferences", %{
+             "baseCurrency" => "GBP",
+             "equityAiProvider" => "gemini",
+             "equityAiModel" => "gemini-4-neon"
+           })
+           |> json_response(200) == %{
+             "baseCurrency" => "GBP",
+             "equityAiProvider" => "gemini",
+             "equityAiModel" => "gemini-4-neon"
+           }
+
+    # Switch to Antigravity and clear model override back to server default
+    assert build_conn()
+           |> with_session_cookie(token)
+           |> put_json_headers()
+           |> patch("/api/preferences", %{"equityAiProvider" => "antigravity", "equityAiModel" => nil})
+           |> json_response(200) == %{
+             "baseCurrency" => "GBP",
+             "equityAiProvider" => "antigravity",
+             "equityAiModel" => nil
+           }
   end
 end

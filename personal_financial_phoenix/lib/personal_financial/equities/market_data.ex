@@ -44,7 +44,166 @@ defmodule PersonalFinancial.Equities.MarketData do
     end
   end
 
+  @doc """
+  Fetches the latest closing quote (`%{price, currency, as_of}`) for `ticker`
+  using the configured provider chain (defaulting to Yahoo Finance `range=5d&interval=1d`).
+  """
+  def fetch_latest_quote(ticker, cfg, today \\ Date.utc_today()) do
+    providers = Map.get(cfg, :providers, [:yahoo, :twelvedata, :eodhd])
+
+    Enum.reduce_while(providers, {:error, :not_found, nil, "not found"}, fn provider, acc ->
+      res =
+        case provider do
+          :yahoo ->
+            fetch_yahoo_latest_quote(ticker, today)
+
+          other ->
+            case fetch_bars(other, ticker, "1mo", "1d", cfg) do
+              {:ok, bars} when bars != [] ->
+                {:ok, %{price: List.last(bars).close, currency: nil, as_of: today}}
+
+              err ->
+                err
+            end
+        end
+
+      case res do
+        {:ok, quote_map} -> {:halt, {:ok, quote_map}}
+        {:error, :skipped, _, _} -> {:cont, acc}
+        {:error, :not_found, _, _} -> {:cont, acc}
+        {:error, kind, retry, reason} -> {:cont, {:error, kind, retry, reason}}
+      end
+    end)
+  end
+
   # ------------------------------------------------------------------ Yahoo Finance
+
+  def fetch_yahoo_latest_quote(ticker, today \\ Date.utc_today()) do
+    Enum.reduce_while(@yahoo_hosts, {:error, :unavailable, nil, "yahoo network error"}, fn host, _acc ->
+      url =
+        "https://#{host}/v8/finance/chart/#{URI.encode_www_form(ticker)}?range=5d&interval=1d"
+
+      case Req.get(url,
+             headers: [{"user-agent", @yahoo_ua}, {"accept", "application/json"}],
+             receive_timeout: 10_000,
+             decode_body: false,
+             retry: false
+           ) do
+        {:ok, %{status: 200, body: body}} when is_binary(body) ->
+          case parse_yahoo_latest_quote(body, today) do
+            {:ok, quote_map} -> {:halt, {:ok, quote_map}}
+            _ -> {:halt, {:error, :not_found, nil, "No quote returned for #{ticker}"}}
+          end
+
+        {:ok, %{status: 404}} ->
+          {:halt, {:error, :not_found, nil, "Ticker not found"}}
+
+        {:ok, %{status: 429, headers: headers}} ->
+          retry_after = parse_retry_after(headers)
+          {:cont, {:error, :rate_limited, retry_after, "yahoo HTTP 429"}}
+
+        {:ok, %{status: status}} ->
+          {:cont, {:error, :unavailable, nil, "yahoo HTTP #{status}"}}
+
+        {:error, _} ->
+          {:cont, {:error, :unavailable, nil, "yahoo network error"}}
+      end
+    end)
+  end
+
+  def parse_yahoo_latest_quote(raw, today \\ Date.utc_today()) when is_binary(raw) do
+    with {:ok, %{"chart" => %{"result" => [first | _]}}} <- Jason.decode(raw) do
+      meta = Map.get(first, "meta") || %{}
+      {currency, scale} = normalize_yahoo_currency(Map.get(meta, "currency"))
+      timestamps = Map.get(first, "timestamp") || []
+      indicators = Map.get(first, "indicators") || %{}
+
+      quote_map =
+        case Map.get(indicators, "quote") do
+          [q | _] when is_map(q) -> q
+          _ -> %{}
+        end
+
+      adj_closes =
+        case Map.get(indicators, "adjclose") do
+          [%{"adjclose" => list} | _] when is_list(list) -> list
+          _ -> []
+        end
+
+      raw_closes = Map.get(quote_map, "close") || []
+
+      case latest_bar_with_date(timestamps, adj_closes, raw_closes, today) do
+        {price, as_of} ->
+          {:ok, %{price: price * scale, currency: currency, as_of: as_of}}
+
+        nil ->
+          case Map.get(meta, "regularMarketPrice") do
+            p when is_number(p) and p > 0 ->
+              as_of = unix_to_clamped_date(Map.get(meta, "regularMarketTime"), today)
+              {:ok, %{price: p * 1.0 * scale, currency: currency, as_of: as_of}}
+
+            _ ->
+              {:error, :invalid_payload}
+          end
+      end
+    else
+      _ -> {:error, :invalid_payload}
+    end
+  end
+
+  defp latest_bar_with_date(timestamps, adj_closes, raw_closes, today) do
+    n = Enum.max([length(timestamps), length(adj_closes), length(raw_closes), 0])
+
+    if n == 0 do
+      nil
+    else
+      0..(n - 1)
+      |> Enum.reverse()
+      |> Enum.find_value(fn idx ->
+        a = Enum.at(adj_closes, idx)
+        c = Enum.at(raw_closes, idx)
+        ts = Enum.at(timestamps, idx)
+
+        picked =
+          cond do
+            is_number(a) and a > 0 -> a * 1.0
+            is_number(c) and c > 0 -> c * 1.0
+            true -> nil
+          end
+
+        if picked do
+          {picked, unix_to_clamped_date(ts, today)}
+        end
+      end)
+    end
+  end
+
+  defp unix_to_clamped_date(ts, today) when is_integer(ts) and ts > 0 do
+    case DateTime.from_unix(ts) do
+      {:ok, dt} ->
+        day = DateTime.to_date(dt)
+        if Date.compare(day, today) == :gt, do: today, else: day
+
+      _ ->
+        today
+    end
+  end
+
+  defp unix_to_clamped_date(_ts, today), do: today
+
+  defp normalize_yahoo_currency("GBp"), do: {"GBP", 0.01}
+  defp normalize_yahoo_currency("GBX"), do: {"GBP", 0.01}
+  defp normalize_yahoo_currency("ILa"), do: {"ILS", 0.01}
+  defp normalize_yahoo_currency("ILA"), do: {"ILS", 0.01}
+  defp normalize_yahoo_currency("ZAc"), do: {"ZAR", 0.01}
+  defp normalize_yahoo_currency("ZAC"), do: {"ZAR", 0.01}
+
+  defp normalize_yahoo_currency(curr) when is_binary(curr) do
+    up = curr |> String.trim() |> String.upcase()
+    if Regex.match?(~r/^[A-Z]{3}$/, up), do: {up, 1.0}, else: {nil, 1.0}
+  end
+
+  defp normalize_yahoo_currency(_), do: {nil, 1.0}
 
   def fetch_yahoo_bars(ticker, period, interval) do
     Enum.reduce_while(@yahoo_hosts, {:error, :unavailable, nil, "yahoo network error"}, fn host, _acc ->

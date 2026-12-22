@@ -6,10 +6,15 @@
 #
 # scripts/dev-stack.sh also sources scripts/env.local.sh automatically when present.
 
-# ------------------------------------------------------------------ Anthropic (Equity AI insights)
+# ------------------------------------------------------------------ Equity AI Narratives (Anthropic / Gemini / Antigravity)
 export ANTHROPIC_API_KEY=""
+export GEMINI_API_KEY=""
 # export EQUITY_AI_ENABLED="true"
+# export EQUITY_AI_PROVIDER="anthropic"              # anthropic | gemini | antigravity (default when user hasn't picked)
 # export EQUITY_AI_MODEL="claude-sonnet-5-5"
+# export EQUITY_GEMINI_MODEL="gemini-4-hydrogen"
+# export EQUITY_ANTIGRAVITY_AGENT="antigravity-preview-09-2026"
+# export EQUITY_ANTIGRAVITY_MODEL="gemini-4-hydrogen"
 
 # ------------------------------------------------------------------ Transactional Email
 # Provider: "log" (prints links to backend.log) | "resend" | "postmark"

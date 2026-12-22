@@ -153,6 +153,20 @@ struct AssetDetailView: View {
                     Text(detailSubtitle(asset))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    if asset.kind == .asset && asset.category == .equity {
+                        if asset.quantity != nil {
+                            Label("Auto-synced daily at market close", systemImage: "arrow.triangle.2.circlepath")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.brand)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.brand.opacity(0.12), in: Capsule())
+                        } else {
+                            Text("Add shares in Edit to enable daily auto-sync")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
             .padding(.vertical, 4)

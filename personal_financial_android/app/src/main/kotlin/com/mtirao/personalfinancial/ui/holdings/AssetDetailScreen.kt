@@ -182,6 +182,17 @@ fun AssetDetailScreen(
                                     fontWeight = FontWeight.Medium,
                                 )
                             }
+                            Text(
+                                "Auto-synced daily at market close",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else if (asset.kind == AssetKind.ASSET && asset.category == AssetCategory.EQUITY) {
+                            Text(
+                                "Add shares in Edit to enable daily auto-sync",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
 
                         if (!asset.notes.isNullOrBlank()) {

@@ -17,7 +17,7 @@ defmodule PersonalFinancialWeb.AccountControllerTest do
 
     assert body["schemaVersion"] == 1
     assert body["account"]["id"] == user.id
-    assert body["preferences"] == %{"baseCurrency" => "USD"}
+    assert body["preferences"] == %{"baseCurrency" => "USD", "equityAiProvider" => "anthropic", "equityAiModel" => nil}
     assert body["assets"] == []
   end
 

@@ -583,6 +583,9 @@ defmodule PersonalFinancialWeb.HoldingsLive do
                     placeholder="e.g. 12.5"
                     class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   />
+                  <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Set shares with a ticker name to track total position and enable automatic daily market-close valuations.
+                  </p>
                 </div>
               <% end %>
 
@@ -601,9 +604,17 @@ defmodule PersonalFinancialWeb.HoldingsLive do
                         type="button"
                         phx-click="fetch_quote"
                         disabled={@quote_loading}
-                        class="rounded-lg bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-500/15 dark:text-brand-300"
+                        class="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-500/15 dark:text-brand-300"
                       >
-                        {if @quote_loading, do: "Fetching…", else: "Fetch Yahoo price"}
+                        <%= if @quote_loading do %>
+                          <svg class="size-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                          </svg>
+                          <span>Fetching…</span>
+                        <% else %>
+                          <span>Fetch Yahoo price</span>
+                        <% end %>
                       </button>
                     <% end %>
                   </div>

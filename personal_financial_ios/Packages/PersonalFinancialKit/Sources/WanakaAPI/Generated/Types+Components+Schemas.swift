@@ -1806,15 +1806,29 @@ extension Components {
         public struct PatchPreferencesRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PatchPreferencesRequest/baseCurrency`.
             public var baseCurrency: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PatchPreferencesRequest/equityAiModel`.
+            public var equityAiModel: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PatchPreferencesRequest/equityAiProvider`.
+            public var equityAiProvider: Swift.String?
             /// Creates a new `PatchPreferencesRequest`.
             ///
             /// - Parameters:
             ///   - baseCurrency:
-            public init(baseCurrency: Swift.String? = nil) {
+            ///   - equityAiModel:
+            ///   - equityAiProvider:
+            public init(
+                baseCurrency: Swift.String? = nil,
+                equityAiModel: Swift.String? = nil,
+                equityAiProvider: Swift.String? = nil
+            ) {
                 self.baseCurrency = baseCurrency
+                self.equityAiModel = equityAiModel
+                self.equityAiProvider = equityAiProvider
             }
             public enum CodingKeys: String, CodingKey {
                 case baseCurrency
+                case equityAiModel
+                case equityAiProvider
             }
         }
         /// - Remark: Generated from `#/components/schemas/PatchProductRequest`.
@@ -2014,15 +2028,29 @@ extension Components {
         public struct Preferences: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Preferences/baseCurrency`.
             public var baseCurrency: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Preferences/equityAiModel`.
+            public var equityAiModel: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Preferences/equityAiProvider`.
+            public var equityAiProvider: Swift.String?
             /// Creates a new `Preferences`.
             ///
             /// - Parameters:
             ///   - baseCurrency:
-            public init(baseCurrency: Swift.String) {
+            ///   - equityAiModel:
+            ///   - equityAiProvider:
+            public init(
+                baseCurrency: Swift.String,
+                equityAiModel: Swift.String? = nil,
+                equityAiProvider: Swift.String? = nil
+            ) {
                 self.baseCurrency = baseCurrency
+                self.equityAiModel = equityAiModel
+                self.equityAiProvider = equityAiProvider
             }
             public enum CodingKeys: String, CodingKey {
                 case baseCurrency
+                case equityAiModel
+                case equityAiProvider
             }
         }
         /// - Remark: Generated from `#/components/schemas/PriceObservationDTO`.

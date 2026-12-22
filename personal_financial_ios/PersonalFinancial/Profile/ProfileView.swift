@@ -9,6 +9,8 @@ struct ProfileView: View {
     @State private var loadError: String?
     @State private var editing = false
     @State private var currencyError: String?
+    @State private var isSavingAI = false
+    @State private var aiError: String?
     @State private var changingPassword = false
     @State private var confirmingLogoutAll = false
     @State private var deletingAccount = false
@@ -100,6 +102,36 @@ struct ProfileView: View {
                     Picker("Base currency", selection: currencyBinding) {
                         ForEach(supportedCurrencies, id: \.self) { Text($0).tag($0) }
                     }
+                }
+
+                Section {
+                    Picker("Provider", selection: aiProviderBinding) {
+                        ForEach(EquityAIProvider.allCases) { provider in
+                            Text(provider.label).tag(provider)
+                        }
+                    }
+                    .disabled(isSavingAI)
+
+                    Picker("Model", selection: aiModelBinding) {
+                        Text("Server default (\(session.preferences.equityAiProvider.defaultModel))").tag("")
+                        ForEach(session.preferences.equityAiProvider.availableModels, id: \.self) { model in
+                            Text(model).tag(model)
+                        }
+                    }
+                    .disabled(isSavingAI)
+
+                    if isSavingAI {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Saving AI engine…")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("Equity AI narrative")
+                } footer: {
+                    Text("\(session.preferences.equityAiProvider.detail) Changes apply immediately in Equity Insights.")
                 }
 
                 Section("Security") {
@@ -245,6 +277,14 @@ struct ProfileView: View {
         } message: {
             Text(currencyError ?? "")
         }
+        .alert("Couldn’t update AI engine", isPresented: Binding(
+            get: { aiError != nil },
+            set: { if !$0 { aiError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(aiError ?? "")
+        }
     }
 
     private func refresh() async {
@@ -360,6 +400,44 @@ struct ProfileView: View {
                 Task {
                     do { try await session.setBaseCurrency(code) } catch {
                         currencyError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+                    }
+                }
+            }
+        )
+    }
+
+    private var aiProviderBinding: Binding<EquityAIProvider> {
+        Binding(
+            get: { session.preferences.equityAiProvider },
+            set: { provider in
+                guard provider != session.preferences.equityAiProvider else { return }
+                isSavingAI = true
+                Task {
+                    defer { isSavingAI = false }
+                    do {
+                        try await session.setEquityAI(provider: provider, model: nil)
+                    } catch {
+                        aiError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+                    }
+                }
+            }
+        )
+    }
+
+    private var aiModelBinding: Binding<String> {
+        Binding(
+            get: { session.preferences.equityAiModel ?? "" },
+            set: { raw in
+                let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let nextModel = normalized.isEmpty ? nil : normalized
+                guard nextModel != session.preferences.equityAiModel else { return }
+                isSavingAI = true
+                Task {
+                    defer { isSavingAI = false }
+                    do {
+                        try await session.setEquityAI(provider: session.preferences.equityAiProvider, model: nextModel)
+                    } catch {
+                        aiError = (error as? APIError)?.errorDescription ?? error.localizedDescription
                     }
                 }
             }

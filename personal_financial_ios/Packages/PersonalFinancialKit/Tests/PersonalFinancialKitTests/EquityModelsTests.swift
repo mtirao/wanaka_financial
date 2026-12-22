@@ -163,4 +163,26 @@ struct EquityModelsTests {
         #expect(cashAsset.totalCurrentValue == Decimal(500))
         #expect(cashAsset.totalPreviousValue == nil)
     }
+
+    @Test("GET and PUT /preferences round-trip equityAiProvider and equityAiModel")
+    func preferencesEquityAiRoundTrip() async throws {
+        stub.respond { req in
+            if req.httpMethod == "GET" {
+                return (200, #"{"baseCurrency":"EUR","equityAiProvider":"gemini","equityAiModel":"gemini-4-neon"}"#)
+            }
+            return (200, #"{"baseCurrency":"EUR","equityAiProvider":"antigravity","equityAiModel":null}"#)
+        }
+
+        let loaded = try await api.preferences()
+        #expect(loaded.baseCurrency == "EUR")
+        #expect(loaded.equityAiProvider == .gemini)
+        #expect(loaded.equityAiModel == "gemini-4-neon")
+        #expect(loaded.effectiveAiModel == "gemini-4-neon")
+
+        let saved = try await api.updatePreferences(Preferences(baseCurrency: "EUR", equityAiProvider: .antigravity, equityAiModel: nil))
+        #expect(saved.equityAiProvider == .antigravity)
+        #expect(saved.equityAiModel == nil)
+        #expect(saved.effectiveAiModel == "gemini-4-hydrogen")
+        #expect(EquityAIProvider.fromWire("unknown") == .anthropic)
+    }
 }

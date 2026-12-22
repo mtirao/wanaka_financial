@@ -56,6 +56,7 @@ import com.mtirao.personalfinancial.core.model.CreateShoppingItemInput
 import com.mtirao.personalfinancial.core.model.CreateShoppingListInput
 import com.mtirao.personalfinancial.core.model.CreateValuationInput
 import com.mtirao.personalfinancial.core.model.EquityIndicators
+import com.mtirao.personalfinancial.core.model.EquityAiProvider
 import com.mtirao.personalfinancial.core.model.EquityInsight
 import com.mtirao.personalfinancial.core.model.EquitySignal
 import com.mtirao.personalfinancial.core.model.Expense
@@ -379,12 +380,30 @@ class BffApi(val client: WanakaApiClient) : ExpenseSyncApi {
 
     // MARK: Preferences & FX
 
-    suspend fun preferences(): Preferences =
-        Preferences(baseCurrency = client.call { it.getPreferences() }.baseCurrency)
+    suspend fun preferences(): Preferences {
+        val dto = client.call { it.getPreferences() }
+        return Preferences(
+            baseCurrency = dto.baseCurrency,
+            equityAiProvider = EquityAiProvider.fromWire(dto.equityAiProvider),
+            equityAiModel = dto.equityAiModel,
+        )
+    }
 
     suspend fun updatePreferences(preferences: Preferences): Preferences {
-        val saved = client.call { it.putPreferences(ApiPreferences(baseCurrency = preferences.baseCurrency)) }
-        return Preferences(baseCurrency = saved.baseCurrency)
+        val saved = client.call {
+            it.putPreferences(
+                ApiPreferences(
+                    baseCurrency = preferences.baseCurrency,
+                    equityAiModel = preferences.equityAiModel,
+                    equityAiProvider = preferences.equityAiProvider.wire,
+                ),
+            )
+        }
+        return Preferences(
+            baseCurrency = saved.baseCurrency,
+            equityAiProvider = EquityAiProvider.fromWire(saved.equityAiProvider),
+            equityAiModel = saved.equityAiModel,
+        )
     }
 
     suspend fun fxRates(base: String): FxRates {

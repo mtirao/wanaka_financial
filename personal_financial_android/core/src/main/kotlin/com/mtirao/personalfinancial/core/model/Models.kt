@@ -170,9 +170,62 @@ data class ExpenseInput(
 )
 
 @Serializable
+enum class EquityAiProvider(
+    val wire: String,
+    val label: String,
+    val shortLabel: String,
+    val detail: String,
+    val defaultModel: String,
+    val availableModels: List<String>,
+) {
+    ANTHROPIC(
+        wire = "anthropic",
+        label = "Anthropic (Claude)",
+        shortLabel = "Anthropic",
+        detail = "Fast single-turn narrative via Anthropic Messages API.",
+        defaultModel = "claude-sonnet-5-5",
+        availableModels = listOf("claude-sonnet-5-5", "claude-opus-4-6", "claude-haiku-4-5"),
+    ),
+    GEMINI(
+        wire = "gemini",
+        label = "Google Gemini API",
+        shortLabel = "Gemini API",
+        detail = "Fast direct HTTP narrative via Gemini Interactions API (v1).",
+        defaultModel = "gemini-4-hydrogen",
+        availableModels = listOf(
+            "gemini-4-hydrogen",
+            "gemini-helium",
+            "gemini-4-neon",
+            "gemini-4-carbon",
+            "gemini-3.5-flash-lite",
+        ),
+    ),
+    ANTIGRAVITY(
+        wire = "antigravity",
+        label = "Antigravity Agent",
+        shortLabel = "Antigravity Agent",
+        detail = "Managed agent in a remote sandbox with web access.",
+        defaultModel = "gemini-4-hydrogen",
+        availableModels = listOf("gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"),
+    );
+
+    companion object {
+        fun fromWire(raw: String?): EquityAiProvider {
+            val normalized = raw?.trim()?.lowercase() ?: return ANTHROPIC
+            return entries.firstOrNull { it.wire == normalized } ?: ANTHROPIC
+        }
+    }
+}
+
+@Serializable
 data class Preferences(
     val baseCurrency: String,
+    val equityAiProvider: EquityAiProvider = EquityAiProvider.ANTHROPIC,
+    val equityAiModel: String? = null,
 ) {
+    val effectiveAiModel: String
+        get() = equityAiModel?.trim()?.takeIf { it.isNotEmpty() } ?: equityAiProvider.defaultModel
+
     companion object {
         val DEFAULT = Preferences(baseCurrency = "USD")
     }

@@ -10,17 +10,22 @@ defmodule PersonalFinancialWeb.ProfileLive do
   use PersonalFinancialWeb, :live_view
 
   alias PersonalFinancial.{Accounts, Events, Preferences, Profiles}
+  alias PersonalFinancial.Equities.Service, as: EquityService
   alias PersonalFinancialWeb.Format
 
   @impl true
   def mount(_params, _session, socket) do
     uid = socket.assigns.current_user.user_id
     if connected?(socket), do: Events.subscribe(uid)
+    prefs = Preferences.get_preferences(uid)
 
     {:ok,
      socket
      |> assign(:page_title, "Profile & Account · Wanaka")
      |> assign(:current_path, "/profile")
+     |> assign(:equity_ai_provider, prefs.equityAiProvider)
+     |> assign(:equity_ai_model, prefs.equityAiModel || "")
+     |> assign(:ai_catalog, EquityService.provider_catalog())
      |> assign(:profile_error, nil)
      |> assign(:password_error, nil)
      |> assign(:delete_token, nil)
@@ -33,14 +38,17 @@ defmodule PersonalFinancialWeb.ProfileLive do
     uid = socket.assigns.current_user.user_id
     prof = Profiles.get_profile(uid)
     name = Format.display_name(prof, socket.assigns.current_user.username)
-    base_curr = Preferences.get_preferences(uid).baseCurrency
+    prefs = Preferences.get_preferences(uid)
 
     {:noreply,
      socket
      |> assign(:profile, prof)
      |> assign(:display_name, name)
      |> assign(:initials, Format.initials_of(name))
-     |> assign(:base_currency, base_curr)}
+     |> assign(:base_currency, prefs.baseCurrency)
+     |> assign(:equity_ai_provider, prefs.equityAiProvider)
+     |> assign(:equity_ai_model, prefs.equityAiModel || "")
+     |> assign(:ai_catalog, EquityService.provider_catalog())}
   end
 
   def handle_info({:user_event, _}, socket), do: {:noreply, socket}
@@ -91,12 +99,46 @@ defmodule PersonalFinancialWeb.ProfileLive do
   def handle_event("save_preferences", %{"base_currency" => curr}, socket) do
     uid = socket.assigns.current_user.user_id
 
-    case Preferences.put_preferences(uid, %{"baseCurrency" => curr}) do
+    case Preferences.patch_preferences(uid, %{"baseCurrency" => curr}) do
       {:ok, %{baseCurrency: saved}} ->
         {:noreply, socket |> assign(:base_currency, saved) |> put_flash(:info, "Base currency updated to #{saved}.")}
 
       _ ->
         {:noreply, put_flash(socket, :error, "Could not update base currency.")}
+    end
+  end
+
+  def handle_event("save_ai_preferences", params, socket) do
+    uid = socket.assigns.current_user.user_id
+    provider = Map.get(params, "equity_ai_provider", socket.assigns.equity_ai_provider)
+
+    # Reset model override to server default if switching providers via the provider dropdown
+    model =
+      if provider != socket.assigns.equity_ai_provider do
+        nil
+      else
+        case String.trim(Map.get(params, "equity_ai_model", "")) do
+          "" -> nil
+          val -> val
+        end
+      end
+
+    case Preferences.patch_preferences(uid, %{
+           "equityAiProvider" => provider,
+           "equityAiModel" => model
+         }) do
+      {:ok, prefs} ->
+        active_meta = Enum.find(socket.assigns.ai_catalog, &(&1.id == prefs.equityAiProvider))
+        label = (active_meta && active_meta.label) || prefs.equityAiProvider
+
+        {:noreply,
+         socket
+         |> assign(:equity_ai_provider, prefs.equityAiProvider)
+         |> assign(:equity_ai_model, prefs.equityAiModel || "")
+         |> put_flash(:info, "Equity AI engine updated to #{label}.")}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Could not update Equity AI preference.")}
     end
   end
 
@@ -266,6 +308,69 @@ defmodule PersonalFinancialWeb.ProfileLive do
             <a href="/terms" class="font-medium text-brand-600 hover:underline dark:text-brand-400">Terms of Service</a>
           </div>
         </div>
+      </div>
+
+      <!-- Equity AI Narrative Engine -->
+      <% active_ai = Enum.find(@ai_catalog, &(&1.id == @equity_ai_provider)) || hd(@ai_catalog) %>
+      <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900 dark:text-white">Equity AI narrative engine</h2>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Choose which AI provider writes the plain-language narrative in Equity Insights.
+            </p>
+          </div>
+          <%= if active_ai.configured? do %>
+            <span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+              {active_ai.env_var} configured
+            </span>
+          <% else %>
+            <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+              Set {active_ai.env_var} on server
+            </span>
+          <% end %>
+        </div>
+
+        <form id="profile-ai-form" phx-change="save_ai_preferences" class="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="equity_ai_provider" class="block text-xs font-medium text-slate-600 dark:text-slate-400">
+              Provider
+            </label>
+            <select
+              id="equity_ai_provider"
+              name="equity_ai_provider"
+              class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            >
+              <%= for item <- @ai_catalog do %>
+                <option value={item.id} selected={item.id == @equity_ai_provider}>{item.label}</option>
+              <% end %>
+            </select>
+            <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              {active_ai.description}
+            </p>
+          </div>
+
+          <div>
+            <label for="equity_ai_model" class="block text-xs font-medium text-slate-600 dark:text-slate-400">
+              Model
+            </label>
+            <select
+              id="equity_ai_model"
+              name="equity_ai_model"
+              class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            >
+              <option value="" selected={@equity_ai_model == ""}>
+                Server default ({active_ai.default_model})
+              </option>
+              <%= for model <- active_ai.models do %>
+                <option value={model} selected={model == @equity_ai_model}>{model}</option>
+              <% end %>
+            </select>
+            <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              Stored per user in <code class="font-mono text-[11px]">preferences</code> — switches take effect immediately.
+            </p>
+          </div>
+        </form>
       </div>
 
       <!-- Security: Password & Sessions -->

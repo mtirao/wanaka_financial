@@ -7,6 +7,7 @@ import com.mtirao.personalfinancial.core.model.InvestorProfile
 import com.mtirao.personalfinancial.core.model.InvestorProfilePolicy
 import com.mtirao.personalfinancial.core.model.InvestorProfileStanding
 import com.mtirao.personalfinancial.core.model.LoginCredentials
+import com.mtirao.personalfinancial.core.model.EquityAiProvider
 import com.mtirao.personalfinancial.core.model.Preferences
 import com.mtirao.personalfinancial.core.model.Profile
 import com.mtirao.personalfinancial.core.model.RegisterInput
@@ -225,11 +226,26 @@ class SessionStore(
 
     suspend fun setBaseCurrency(code: String) {
         val previous = _state.value.preferences
-        _state.update { it.copy(preferences = Preferences(code)) }
+        val next = previous.copy(baseCurrency = code)
+        _state.update { it.copy(preferences = next) }
         try {
-            val saved = run { it.updatePreferences(Preferences(code)) }
+            val saved = run { it.updatePreferences(next) }
             _state.update { it.copy(preferences = saved) }
             preferencesStore.setCachedBaseCurrency(saved.baseCurrency)
+        } catch (t: Throwable) {
+            _state.update { it.copy(preferences = previous) }
+            throw t
+        }
+    }
+
+    suspend fun setEquityAi(provider: EquityAiProvider, model: String?) {
+        val previous = _state.value.preferences
+        val normalizedModel = model?.trim()?.takeIf { it.isNotEmpty() }
+        val next = previous.copy(equityAiProvider = provider, equityAiModel = normalizedModel)
+        _state.update { it.copy(preferences = next) }
+        try {
+            val saved = run { it.updatePreferences(next) }
+            _state.update { it.copy(preferences = saved) }
         } catch (t: Throwable) {
             _state.update { it.copy(preferences = previous) }
             throw t

@@ -29,6 +29,7 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
      |> assign(:equity_insights, [])
      |> assign(:equity_error, nil)
      |> assign(:equity_loading, false)
+     |> assign(:ai_engine, EquityService.resolve_user_ai(uid))
      |> load_profile()}
   end
 
@@ -43,6 +44,88 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
   @impl true
   def handle_info({:user_event, :investor_profile_changed}, socket) do
     {:noreply, load_profile(socket)}
+  end
+
+  def handle_info({:user_event, :preferences_changed}, socket) do
+    uid = socket.assigns.current_user.user_id
+    {:noreply, assign(socket, :ai_engine, EquityService.resolve_user_ai(uid))}
+  end
+
+  def handle_info({:run_analyze_ticker, ticker, ai?}, socket) do
+    uid = socket.assigns.current_user.user_id
+
+    case EquityService.analyze_tickers_for_user(uid, ai?, [ticker]) do
+      {:ok, [insight | _]} ->
+        existing = Enum.reject(socket.assigns.equity_insights, &(&1.ticker == insight.ticker))
+
+        {:noreply,
+         assign(socket,
+           equity_insights: [insight | existing],
+           equity_error: nil,
+           equity_loading: false,
+           ticker_input: ticker,
+           ai_enabled_toggle: ai?,
+           ai_engine: EquityService.resolve_user_ai(uid)
+         )}
+
+      {:ok, []} ->
+        {:noreply,
+         assign(socket,
+           equity_loading: false,
+           equity_error: "No market data returned for #{ticker}.",
+           ticker_input: ticker
+         )}
+
+      {:error, {:quota_exceeded, retry, _, _}} ->
+        {:noreply,
+         assign(socket,
+           equity_loading: false,
+           equity_error: "AI quota reached. Retry in #{retry}s or turn off AI summaries."
+         )}
+
+      {:error, {:market_data_unavailable, _, reason}} ->
+        {:noreply,
+         assign(socket,
+           equity_loading: false,
+           equity_error: "Market data temporarily unavailable (#{reason || "retry shortly"})."
+         )}
+    end
+  end
+
+  def handle_info({:run_analyze_holdings, tickers, ai?}, socket) do
+    uid = socket.assigns.current_user.user_id
+
+    case EquityService.analyze_tickers_for_user(uid, ai?, tickers) do
+      {:ok, list} when list != [] ->
+        {:noreply,
+         assign(socket,
+           equity_insights: list,
+           equity_error: nil,
+           equity_loading: false,
+           ai_engine: EquityService.resolve_user_ai(uid)
+         )}
+
+      {:ok, []} ->
+        {:noreply,
+         assign(socket,
+           equity_loading: false,
+           equity_error: "No market data returned for your equity holdings."
+         )}
+
+      {:error, {:quota_exceeded, retry, _, _}} ->
+        {:noreply,
+         assign(socket,
+           equity_loading: false,
+           equity_error: "AI quota reached. Retry in #{retry}s."
+         )}
+
+      {:error, {:market_data_unavailable, _, reason}} ->
+        {:noreply,
+         assign(socket,
+           equity_loading: false,
+           equity_error: "Market data temporarily unavailable (#{reason || "retry shortly"})."
+         )}
+    end
   end
 
   def handle_info({:user_event, _}, socket), do: {:noreply, socket}
@@ -110,35 +193,34 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
 
     case EquityService.normalize_ticker(raw) do
       {:error, msg} ->
-        {:noreply, assign(socket, equity_error: msg, ticker_input: raw, ai_enabled_toggle: ai?)}
+        {:noreply, assign(socket, equity_error: msg, ticker_input: raw, ai_enabled_toggle: ai?, equity_loading: false)}
 
       {:ok, ticker} ->
-        case EquityService.analyze_tickers_for_user(uid, ai?, [ticker]) do
-          {:ok, [insight | _]} ->
-            existing = Enum.reject(socket.assigns.equity_insights, &(&1.ticker == insight.ticker))
+        ai_engine = EquityService.resolve_user_ai(uid)
 
-            {:noreply,
-             assign(socket,
-               equity_insights: [insight | existing],
-               equity_error: nil,
-               ticker_input: ticker,
-               ai_enabled_toggle: ai?
-             )}
+        loading_msg =
+          if ai? do
+            "Fetching market data for #{ticker} & generating narrative via #{ai_engine.label} (#{ai_engine.model})…"
+          else
+            "Fetching market data & computing technical indicators for #{ticker}…"
+          end
 
-          {:ok, []} ->
-            {:noreply, assign(socket, equity_error: "No market data returned for #{ticker}.", ticker_input: ticker)}
+        send(self(), {:run_analyze_ticker, ticker, ai?})
 
-          {:error, {:quota_exceeded, retry, _, _}} ->
-            {:noreply, assign(socket, equity_error: "AI quota reached. Retry in #{retry}s or turn off AI summaries.")}
-
-          {:error, {:market_data_unavailable, _, reason}} ->
-            {:noreply, assign(socket, equity_error: "Market data temporarily unavailable (#{reason || "retry shortly"}).")}
-        end
+        {:noreply,
+         assign(socket,
+           ticker_input: ticker,
+           ai_enabled_toggle: ai?,
+           ai_engine: ai_engine,
+           equity_error: nil,
+           equity_loading: loading_msg
+         )}
     end
   end
 
   def handle_event("analyze_holdings", _params, socket) do
     uid = socket.assigns.current_user.user_id
+    ai? = socket.assigns.ai_enabled_toggle
 
     tickers =
       uid
@@ -151,19 +233,23 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
     if tickers == [] do
       {:noreply, assign(socket, equity_error: "Add equity assets whose names are ticker symbols (e.g. AAPL, VOO) first.")}
     else
-      case EquityService.analyze_tickers_for_user(uid, socket.assigns.ai_enabled_toggle, tickers) do
-        {:ok, list} when list != [] ->
-          {:noreply, assign(socket, equity_insights: list, equity_error: nil)}
+      ai_engine = EquityService.resolve_user_ai(uid)
 
-        {:ok, []} ->
-          {:noreply, assign(socket, equity_error: "No market data returned for your equity holdings.")}
+      loading_msg =
+        if ai? do
+          "Analyzing #{length(tickers)} equity holding(s) with #{ai_engine.label} (#{ai_engine.model})…"
+        else
+          "Fetching market data for #{length(tickers)} equity holding(s)…"
+        end
 
-        {:error, {:quota_exceeded, retry, _, _}} ->
-          {:noreply, assign(socket, equity_error: "AI quota reached. Retry in #{retry}s.")}
+      send(self(), {:run_analyze_holdings, tickers, ai?})
 
-        {:error, {:market_data_unavailable, _, reason}} ->
-          {:noreply, assign(socket, equity_error: "Market data temporarily unavailable (#{reason || "retry shortly"}).")}
-      end
+      {:noreply,
+       assign(socket,
+         ai_engine: ai_engine,
+         equity_error: nil,
+         equity_loading: loading_msg
+       )}
     end
   end
 
@@ -415,21 +501,59 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
               </div>
               <label class="flex items-center gap-2 pb-2 text-sm text-slate-600 dark:text-slate-300">
                 <input type="checkbox" name="ai" value="true" checked={@ai_enabled_toggle} class="rounded border-slate-300 text-brand-600" />
-                AI narrative
+                <span>
+                  AI narrative
+                  <span class="text-xs text-slate-400">
+                    ({@ai_engine.label} · <.link navigate="/profile" class="text-brand-600 hover:underline dark:text-brand-400">change</.link>)
+                  </span>
+                </span>
               </label>
-              <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-                Analyze ticker
+              <button
+                type="submit"
+                disabled={is_binary(@equity_loading)}
+                class="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <%= if @equity_loading do %>
+                  <svg class="size-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                  </svg>
+                  <span>Analyzing…</span>
+                <% else %>
+                  <span>Analyze ticker</span>
+                <% end %>
               </button>
             </form>
 
             <button
               type="button"
               phx-click="analyze_holdings"
-              class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              disabled={is_binary(@equity_loading)}
+              class="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              Analyze my equity holdings
+              <%= if @equity_loading do %>
+                <svg class="size-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+              <% end %>
+              <span>Analyze my equity holdings</span>
             </button>
           </div>
+
+          <%= if @equity_loading do %>
+            <div
+              role="status"
+              aria-live="polite"
+              class="mt-4 flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3 text-sm text-brand-800 dark:border-brand-900/50 dark:bg-brand-500/10 dark:text-brand-200"
+            >
+              <svg class="size-5 shrink-0 animate-spin text-brand-600 dark:text-brand-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+              <span>{@equity_loading}</span>
+            </div>
+          <% end %>
 
           <%= if @equity_error do %>
             <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">

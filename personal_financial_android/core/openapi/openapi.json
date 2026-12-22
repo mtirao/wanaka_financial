@@ -1263,6 +1263,13 @@
         "properties": {
           "baseCurrency": {
             "type": "string"
+          },
+          "equityAiModel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "equityAiProvider": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -1366,6 +1373,13 @@
       "Preferences": {
         "properties": {
           "baseCurrency": {
+            "type": "string"
+          },
+          "equityAiModel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "equityAiProvider": {
             "type": "string"
           }
         },

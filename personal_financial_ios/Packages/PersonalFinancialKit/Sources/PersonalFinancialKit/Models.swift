@@ -211,10 +211,86 @@ public struct ExpenseInput: Codable, Equatable, Sendable {
     }
 }
 
+public enum EquityAIProvider: String, CaseIterable, Codable, Equatable, Hashable, Sendable, Identifiable {
+    case anthropic
+    case gemini
+    case antigravity
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .anthropic: "Anthropic (Claude)"
+        case .gemini: "Google Gemini API"
+        case .antigravity: "Antigravity Agent"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .anthropic: "Anthropic"
+        case .gemini: "Gemini API"
+        case .antigravity: "Antigravity Agent"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .anthropic: "Fast single-turn narrative via Anthropic Messages API."
+        case .gemini: "Fast direct HTTP narrative via Gemini Interactions API (v1)."
+        case .antigravity: "Managed agent in a remote sandbox with web access."
+        }
+    }
+
+    public var defaultModel: String {
+        switch self {
+        case .anthropic: "claude-sonnet-5-5"
+        case .gemini: "gemini-4-hydrogen"
+        case .antigravity: "gemini-4-hydrogen"
+        }
+    }
+
+    public var availableModels: [String] {
+        switch self {
+        case .anthropic:
+            ["claude-sonnet-5-5", "claude-opus-4-6", "claude-haiku-4-5"]
+        case .gemini:
+            ["gemini-4-hydrogen", "gemini-helium", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"]
+        case .antigravity:
+            ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"]
+        }
+    }
+
+    public static func fromWire(_ raw: String?) -> EquityAIProvider {
+        guard let raw else { return .anthropic }
+        return EquityAIProvider(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) ?? .anthropic
+    }
+}
+
 public struct Preferences: Codable, Equatable, Sendable {
     public var baseCurrency: String
-    public init(baseCurrency: String) { self.baseCurrency = baseCurrency }
+    public var equityAiProvider: EquityAIProvider
+    public var equityAiModel: String?
+
+    public init(
+        baseCurrency: String,
+        equityAiProvider: EquityAIProvider = .anthropic,
+        equityAiModel: String? = nil
+    ) {
+        self.baseCurrency = baseCurrency
+        self.equityAiProvider = equityAiProvider
+        self.equityAiModel = equityAiModel?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
+    public var effectiveAiModel: String {
+        equityAiModel ?? equityAiProvider.defaultModel
+    }
+
     public static let `default` = Preferences(baseCurrency: "USD")
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 /// `rates[X]` = units of X per 1 `base`.

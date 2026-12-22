@@ -67,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mtirao.personalfinancial.core.model.EquityAiProvider
 import com.mtirao.personalfinancial.core.model.FieldValidationErrors
 import com.mtirao.personalfinancial.core.model.Profile
 import com.mtirao.personalfinancial.core.model.ProfileDraft
@@ -99,6 +100,10 @@ fun ProfileScreen(
     var loadError by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var pickingCurrency by remember { mutableStateOf(false) }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+    var modelMenuExpanded by remember { mutableStateOf(false) }
+    var isSavingAi by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
     var changingPassword by remember { mutableStateOf(false) }
     var confirmingLogoutAll by remember { mutableStateOf(false) }
     var deletingAccount by remember { mutableStateOf(false) }
@@ -267,6 +272,146 @@ fun ProfileScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                        }
+                    }
+                }
+
+                item {
+                    val activeProvider = sessionState.preferences.equityAiProvider
+                    val activeModel = sessionState.preferences.equityAiModel
+                    SectionCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Equity AI narrative", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        activeProvider.detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (isSavingAi) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                }
+                            }
+
+                            aiError?.let { msg -> ErrorBanner(message = msg) }
+
+                            ExposedDropdownMenuBox(
+                                expanded = providerMenuExpanded,
+                                onExpandedChange = { if (!isSavingAi) providerMenuExpanded = !providerMenuExpanded },
+                            ) {
+                                OutlinedTextField(
+                                    value = activeProvider.label,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    enabled = !isSavingAi,
+                                    label = { Text("Provider") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = providerMenuExpanded) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = providerMenuExpanded,
+                                    onDismissRequest = { providerMenuExpanded = false },
+                                ) {
+                                    EquityAiProvider.entries.forEach { provider ->
+                                        DropdownMenuItem(
+                                            text = { Text(provider.label) },
+                                            onClick = {
+                                                providerMenuExpanded = false
+                                                if (provider != activeProvider) {
+                                                    isSavingAi = true
+                                                    aiError = null
+                                                    scope.launch {
+                                                        try {
+                                                            sessionStore.setEquityAi(provider = provider, model = null)
+                                                        } catch (e: ApiError) {
+                                                            aiError = e.errorDescription
+                                                        } catch (t: Throwable) {
+                                                            aiError = t.localizedMessage ?: "Couldn’t update AI engine."
+                                                        } finally {
+                                                            isSavingAi = false
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            ExposedDropdownMenuBox(
+                                expanded = modelMenuExpanded,
+                                onExpandedChange = { if (!isSavingAi) modelMenuExpanded = !modelMenuExpanded },
+                            ) {
+                                val modelLabel = activeModel ?: "Server default (${activeProvider.defaultModel})"
+                                OutlinedTextField(
+                                    value = modelLabel,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    enabled = !isSavingAi,
+                                    label = { Text("Model") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelMenuExpanded) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = modelMenuExpanded,
+                                    onDismissRequest = { modelMenuExpanded = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Server default (${activeProvider.defaultModel})") },
+                                        onClick = {
+                                            modelMenuExpanded = false
+                                            if (activeModel != null) {
+                                                isSavingAi = true
+                                                aiError = null
+                                                scope.launch {
+                                                    try {
+                                                        sessionStore.setEquityAi(provider = activeProvider, model = null)
+                                                    } catch (e: ApiError) {
+                                                        aiError = e.errorDescription
+                                                    } catch (t: Throwable) {
+                                                        aiError = t.localizedMessage ?: "Couldn’t update AI model."
+                                                    } finally {
+                                                        isSavingAi = false
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    )
+                                    activeProvider.availableModels.forEach { model ->
+                                        DropdownMenuItem(
+                                            text = { Text(model) },
+                                            onClick = {
+                                                modelMenuExpanded = false
+                                                if (model != activeModel) {
+                                                    isSavingAi = true
+                                                    aiError = null
+                                                    scope.launch {
+                                                        try {
+                                                            sessionStore.setEquityAi(provider = activeProvider, model = model)
+                                                        } catch (e: ApiError) {
+                                                            aiError = e.errorDescription
+                                                        } catch (t: Throwable) {
+                                                            aiError = t.localizedMessage ?: "Couldn’t update AI model."
+                                                        } finally {
+                                                            isSavingAi = false
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

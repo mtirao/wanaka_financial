@@ -24,13 +24,21 @@ import kotlinx.serialization.Contextual
  * 
  *
  * @param baseCurrency 
+ * @param equityAiModel 
+ * @param equityAiProvider 
  */
 @Serializable
 
 data class Preferences (
 
     @SerialName(value = "baseCurrency")
-    val baseCurrency: kotlin.String
+    val baseCurrency: kotlin.String,
+
+    @SerialName(value = "equityAiModel")
+    val equityAiModel: kotlin.String? = null,
+
+    @SerialName(value = "equityAiProvider")
+    val equityAiProvider: kotlin.String? = null
 
 ) {
 

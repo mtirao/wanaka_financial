@@ -55,11 +55,11 @@ public final class APIClient: Sendable {
     public let baseURL: URL
     public let api: WanakaAPI.Client
 
-    /// Shared cookie storage (the default configuration's) and a 30-second request timeout
-    /// (gives upstream Yahoo Finance + Claude AI equity analysis requests room to finish).
+    /// Shared cookie storage (the default configuration's) and a 135-second request timeout
+    /// (gives upstream Yahoo Finance + Anthropic / Gemini / Antigravity Agent requests room to finish).
     public static let defaultSession: URLSession = {
         let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForRequest = 135
         return URLSession(configuration: configuration)
     }()
 

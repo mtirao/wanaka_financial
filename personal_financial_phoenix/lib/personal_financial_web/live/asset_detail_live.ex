@@ -179,7 +179,14 @@ defmodule PersonalFinancialWeb.AssetDetailLive do
 
   def handle_event("refresh_insights", _params, socket) do
     send(self(), {:fetch_equity_insight, true})
-    {:noreply, assign(socket, insight_loading: true, insight_error: nil, insight_saved_today: false)}
+
+    {:noreply,
+     assign(socket,
+       insight_loading: true,
+       insight_data: nil,
+       insight_error: nil,
+       insight_saved_today: false
+     )}
   end
 
   def handle_event("apply_market_close", _params, socket) do
@@ -484,6 +491,7 @@ defmodule PersonalFinancialWeb.AssetDetailLive do
        socket
        |> assign(:asset, asset)
        |> assign(:is_equity, is_equity?)
+       |> assign(:ai_engine, EquityService.resolve_user_ai(uid))
        |> assign(:unit_value, unit_val)
        |> assign(:qty_float, qty)
        |> assign(:total_value, total_val)
@@ -578,6 +586,17 @@ defmodule PersonalFinancialWeb.AssetDetailLive do
             <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {@asset.currency}
             </span>
+            <%= if @is_equity do %>
+              <%= if @qty_float && match?({:ok, _}, EquityService.normalize_ticker(@asset.name)) do %>
+                <span class="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+                  Auto-synced daily
+                </span>
+              <% else %>
+                <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                  Add shares in Edit for daily auto-sync
+                </span>
+              <% end %>
+            <% end %>
           </div>
           <%= if @asset.notes do %>
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{@asset.notes}</p>
@@ -741,9 +760,16 @@ defmodule PersonalFinancialWeb.AssetDetailLive do
             </div>
 
             <%= if @insight_loading do %>
-              <div class="py-10 text-center">
-                <p class="text-sm font-medium text-slate-600 dark:text-slate-300">
-                  Fetching live market data &amp; analysis for {String.upcase(String.trim(@asset.name))}…
+              <div role="status" aria-live="polite" class="flex flex-col items-center justify-center gap-3 py-10 text-center">
+                <svg class="size-8 animate-spin text-brand-600 dark:text-brand-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+                <p class="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  Fetching market data &amp; generating narrative via {@ai_engine.label} ({@ai_engine.model})…
+                </p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  Analyzing {String.upcase(String.trim(@asset.name))}
                 </p>
               </div>
             <% end %>
@@ -806,14 +832,24 @@ defmodule PersonalFinancialWeb.AssetDetailLive do
                 <!-- AI Narrative -->
                 <%= if data.aiSummary do %>
                   <div class="rounded-xl border border-brand-200/80 bg-brand-50/40 p-4 dark:border-brand-900/50 dark:bg-brand-500/10">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300">✨ AI Summary</p>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+                        ✨ AI Summary · {@ai_engine.label} ({@ai_engine.model})
+                      </p>
+                      <.link navigate="/profile" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+                        Change AI engine
+                      </.link>
+                    </div>
                     <p class="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-200">{data.aiSummary}</p>
                   </div>
                 <% else %>
                   <%= if data.aiNote do %>
-                    <p class="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                      {data.aiNote}
-                    </p>
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                      <span>{data.aiNote} ({@ai_engine.label})</span>
+                      <.link navigate="/profile" class="font-medium text-brand-600 hover:underline dark:text-brand-400">
+                        Switch AI engine
+                      </.link>
+                    </div>
                   <% end %>
                 <% end %>
 
@@ -954,9 +990,17 @@ defmodule PersonalFinancialWeb.AssetDetailLive do
                       type="button"
                       phx-click="fetch_quote_for_val"
                       disabled={@quote_loading}
-                      class="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-500/15 dark:text-brand-300"
+                      class="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-500/15 dark:text-brand-300"
                     >
-                      {if @quote_loading, do: "Fetching…", else: "Fetch Yahoo price"}
+                      <%= if @quote_loading do %>
+                        <svg class="size-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                        </svg>
+                        <span>Fetching…</span>
+                      <% else %>
+                        <span>Fetch Yahoo price</span>
+                      <% end %>
                     </button>
                   <% end %>
                 </div>

@@ -341,6 +341,18 @@
         "properties": {
           "baseCurrency": {
             "type": "string"
+          },
+          "equityAiModel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "equityAiProvider": {
+            "enum": [
+              "anthropic",
+              "gemini",
+              "antigravity"
+            ],
+            "type": "string"
           }
         },
         "required": [

@@ -29,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -150,6 +151,7 @@ fun EquityInsightsSheet(
 
             when (val state = loadState) {
                 InsightLoadState.Loading -> {
+                    val prefs = sessionState.preferences
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -159,8 +161,13 @@ fun EquityInsightsSheet(
                     ) {
                         CircularProgressIndicator()
                         Text(
-                            "Fetching market data & AI analysis for $ticker…",
+                            "Fetching market data & generating narrative via ${prefs.equityAiProvider.shortLabel} (${prefs.effectiveAiModel})…",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Analyzing $ticker",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -176,6 +183,18 @@ fun EquityInsightsSheet(
                     val ind = insight.indicators
                     val roundedClose = insight.roundedClose
                     val positionTotal = asset.quantity?.let { roundedClose.multiply(it).roundedToCurrency() }
+
+                    if (isRefreshing) {
+                        val prefs = sessionState.preferences
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                "Refreshing via ${prefs.equityAiProvider.shortLabel} (${prefs.effectiveAiModel})…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
 
                     // Hero card
                     Surface(
@@ -242,8 +261,13 @@ fun EquityInsightsSheet(
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val prefs = sessionState.preferences
                                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = BrandEmerald, modifier = Modifier.size(16.dp))
-                                    Text("AI SUMMARY", style = MaterialTheme.typography.labelMedium, color = BrandEmerald)
+                                    Text(
+                                        "AI SUMMARY · ${prefs.equityAiProvider.shortLabel.uppercase()} (${prefs.effectiveAiModel})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = BrandEmerald,
+                                    )
                                 }
                                 Text(insight.aiSummary!!, style = MaterialTheme.typography.bodyMedium)
                             }

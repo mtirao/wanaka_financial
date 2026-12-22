@@ -6,6 +6,8 @@ defmodule PersonalFinancial.Preferences.Preference do
 
   schema "preferences" do
     field :base_currency, :string
+    field :equity_ai_provider, :string
+    field :equity_ai_model, :string
     field :updated_at, :utc_datetime_usec
   end
 end

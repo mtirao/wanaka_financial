@@ -106,7 +106,11 @@ defmodule PersonalFinancialWeb.ApiSpec do
       },
       "Preferences" => %Schema{
         type: :object,
-        properties: %{baseCurrency: %Schema{type: :string}},
+        properties: %{
+          baseCurrency: %Schema{type: :string},
+          equityAiProvider: %Schema{type: :string, enum: ["anthropic", "gemini", "antigravity"]},
+          equityAiModel: %Schema{type: :string, nullable: true}
+        },
         required: [:baseCurrency]
       },
       "InvestorProfileDTO" => %Schema{

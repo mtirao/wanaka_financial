@@ -1,17 +1,39 @@
 package com.mtirao.personalfinancial.core
 
+import com.mtirao.personalfinancial.core.model.EquityAiProvider
 import com.mtirao.personalfinancial.core.model.EquityIndicators
 import com.mtirao.personalfinancial.core.model.EquityInsight
 import com.mtirao.personalfinancial.core.model.EquitySignal
+import com.mtirao.personalfinancial.core.model.Preferences
 import com.mtirao.personalfinancial.core.model.numericEquals
 import com.mtirao.personalfinancial.core.model.sharesLabel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 import java.util.Locale
 
 class EquityModelsTests {
+    @Test
+    fun preferencesEquityAiProviderMapping() {
+        assertEquals(EquityAiProvider.ANTHROPIC, EquityAiProvider.fromWire(null))
+        assertEquals(EquityAiProvider.GEMINI, EquityAiProvider.fromWire("gemini"))
+        assertEquals(EquityAiProvider.ANTIGRAVITY, EquityAiProvider.fromWire("ANTIGRAVITY"))
+        assertEquals(EquityAiProvider.ANTHROPIC, EquityAiProvider.fromWire("unknown"))
+
+        val defaultPrefs = Preferences(baseCurrency = "EUR", equityAiProvider = EquityAiProvider.GEMINI)
+        assertNull(defaultPrefs.equityAiModel)
+        assertEquals("gemini-4-hydrogen", defaultPrefs.effectiveAiModel)
+
+        val customPrefs = Preferences(
+            baseCurrency = "USD",
+            equityAiProvider = EquityAiProvider.GEMINI,
+            equityAiModel = "gemini-4-neon",
+        )
+        assertEquals("gemini-4-neon", customPrefs.effectiveAiModel)
+    }
+
     @Test
     fun roundedCloseAndSharesLabel() {
         val insight = EquityInsight(

@@ -340,14 +340,31 @@ public struct BFFAPI: Sendable {
     // MARK: Preferences and FX
 
     public func preferences() async throws -> Preferences {
-        Preferences(baseCurrency: try await client.call { try await $0.getPreferences().ok.body.json }.baseCurrency)
+        let dto = try await client.call { try await $0.getPreferences().ok.body.json }
+        return Preferences(
+            baseCurrency: dto.baseCurrency,
+            equityAiProvider: EquityAIProvider.fromWire(dto.equityAiProvider),
+            equityAiModel: dto.equityAiModel
+        )
     }
 
     public func updatePreferences(_ preferences: Preferences) async throws -> Preferences {
         let saved = try await client.call {
-            try await $0.putPreferences(body: .json(.init(baseCurrency: preferences.baseCurrency))).ok.body.json
+            try await $0.putPreferences(
+                body: .json(
+                    .init(
+                        baseCurrency: preferences.baseCurrency,
+                        equityAiModel: preferences.equityAiModel ?? "",
+                        equityAiProvider: preferences.equityAiProvider.rawValue
+                    )
+                )
+            ).ok.body.json
         }
-        return Preferences(baseCurrency: saved.baseCurrency)
+        return Preferences(
+            baseCurrency: saved.baseCurrency,
+            equityAiProvider: EquityAIProvider.fromWire(saved.equityAiProvider),
+            equityAiModel: saved.equityAiModel
+        )
     }
 
     /// GET /fx/rates?base= (live cached exchange rates re-based by the backend).

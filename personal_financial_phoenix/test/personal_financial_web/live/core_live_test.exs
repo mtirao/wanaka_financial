@@ -16,14 +16,25 @@ defmodule PersonalFinancialWeb.CoreLiveTest do
   end
 
   describe "HomeLive & AuthLive & BrowserAuthController" do
-    test "GET / renders landing page for guests and shows dashboard CTA for signed-in users", %{conn: conn} do
+    test "GET / renders full landing page for guests and shows dashboard CTA for signed-in users", %{conn: conn} do
       {:ok, _view, html} = live(conn, "/")
       assert html =~ "Wanaka Personal Financial"
+      assert html =~ "See your entire financial picture"
+      assert html =~ "Net Worth Overview"
+      assert html =~ "$142,860.40"
+      assert html =~ "Everything you need to understand and grow your finances"
+      assert html =~ "A simple rhythm that keeps you on track"
+      assert html =~ "Your financial life belongs only to you"
+      assert html =~ "One account across every screen"
+      assert html =~ "Ready to check in on your finances?"
       assert html =~ "Sign in"
+      assert html =~ "/privacy"
+      assert html =~ "/terms"
 
       {user, _pw} = create_user_fixture()
       {:ok, _view, auth_html} = live(sign_in_conn(conn, user), "/")
-      assert auth_html =~ "Open dashboard"
+      assert auth_html =~ "Go to Dashboard"
+      assert auth_html =~ "Open your dashboard"
       assert auth_html =~ "/privacy"
       assert auth_html =~ "/terms"
     end

@@ -14,6 +14,10 @@ defmodule PersonalFinancial.Events do
   end
 
   def broadcast(user_id, event) when is_binary(user_id) and is_atom(event) do
-    Phoenix.PubSub.broadcast(@pubsub, topic(user_id), {:user_event, event})
+    if Process.whereis(@pubsub) do
+      Phoenix.PubSub.broadcast(@pubsub, topic(user_id), {:user_event, event})
+    else
+      :ok
+    end
   end
 end
