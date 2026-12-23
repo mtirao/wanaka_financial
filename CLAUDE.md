@@ -52,7 +52,7 @@ Android App (Kotlin / Compose) ──────────┘
 
 Workspace skills live in `.agents/skills/` (symlinked to `.claude/skills/` and `.gemini/skills/`):
 
-- **`ui-designer`** ([.agents/skills/ui-designer/SKILL.md](.agents/skills/ui-designer/SKILL.md)): Design tokens, SwiftUI component patterns, multiplatform (`iPhone` / `iPad` / `macOS`) layout rules, Swift Charts gotchas, and accessibility identifiers for `personal_financial_ios/`. **Always consult this skill before creating or modifying SwiftUI views.**
+- **`ui-designer`** ([.agents/skills/ui-designer/SKILL.md](.agents/skills/ui-designer/SKILL.md)): Cross-platform design tokens, unified modal/sheet blueprints (`modal_components.ex` on Web, `SheetChrome.swift` on Apple, `SheetChrome.kt` on Android), layout rules, Swift Charts gotchas, loading feedback, and accessibility conventions. **Always consult this skill before creating or modifying UI views or sheets on Web, Apple, or Android.**
 
 ## Root Scripts (`scripts/`)
 
