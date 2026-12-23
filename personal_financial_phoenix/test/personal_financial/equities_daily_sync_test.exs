@@ -210,6 +210,34 @@ defmodule PersonalFinancial.EquitiesDailySyncTest do
     test "perform/1 succeeds cleanly when there are no eligible equity holdings" do
       assert :ok = EquityValuationWorker.perform(%Oban.Job{})
     end
+
+    test "last_scheduled_window/1 returns previous 22:30 UTC boundary" do
+      assert EquityValuationWorker.last_scheduled_window(~U[2026-12-23 14:00:00Z]) == ~U[2026-12-22 22:30:00Z]
+      assert EquityValuationWorker.last_scheduled_window(~U[2026-12-23 22:30:00Z]) == ~U[2026-12-23 22:30:00Z]
+      assert EquityValuationWorker.last_scheduled_window(~U[2026-12-23 23:15:00Z]) == ~U[2026-12-23 22:30:00Z]
+    end
+
+    test "reboot trigger skips when a completed job already exists since last scheduled window" do
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+      PersonalFinancial.Repo.insert_all("oban_jobs", [
+        %{
+          queue: "equities",
+          worker: "PersonalFinancial.Workers.EquityValuationWorker",
+          args: %{},
+          state: "completed",
+          attempt: 1,
+          max_attempts: 3,
+          inserted_at: now,
+          scheduled_at: now,
+          attempted_at: now,
+          completed_at: now
+        }
+      ])
+
+      assert EquityValuationWorker.already_synced_since?(EquityValuationWorker.last_scheduled_window(DateTime.utc_now()))
+      assert :ok = EquityValuationWorker.perform(%Oban.Job{args: %{"trigger" => "reboot"}})
+    end
   end
 
   defp flush_inbox do

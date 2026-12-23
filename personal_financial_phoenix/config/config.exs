@@ -45,7 +45,9 @@ config :personal_financial, Oban,
      crontab: [
        {"0 * * * *", PersonalFinancial.Workers.SessionCleanupWorker},
        {"15 0 * * *", PersonalFinancial.Workers.FxSnapshotWorker},
-       {"30 22 * * *", PersonalFinancial.Workers.EquityValuationWorker}
+       {"@reboot", PersonalFinancial.Workers.FxSnapshotWorker, args: %{trigger: "reboot"}},
+       {"30 22 * * *", PersonalFinancial.Workers.EquityValuationWorker},
+       {"@reboot", PersonalFinancial.Workers.EquityValuationWorker, args: %{trigger: "reboot"}}
      ]}
   ]
 

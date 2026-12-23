@@ -24,12 +24,12 @@ Android App (Kotlin / Compose) ──────────┘
 - **Authentication & Self-Service Account Lifecycle**: bcrypt password hashing, `HttpOnly; SameSite=Lax` `wanaka_session` cookies (optional persistent `rememberMe`), configurable self-service registration (`invite` / `open` / `closed` modes), transactional email verification and password reset (Resend / Postmark / log via **Oban**), password change, sign out everywhere (`POST /api/auth/logout-all`), JSON account export, two-step password-confirmed account deletion, and production CLI user/invite provisioning.
 - **Profile & Preferences**: user profile management and configurable base currency with live FX conversion.
 - **Live & Historical FX Rates**: multi-provider live daily USD-anchored rates (ExchangeRate-API, Currency API, ECB/Frankfurter, or custom endpoint) cached in a supervised `GenServer`, persisted in PostgreSQL (`fx_rate_snapshots`), scheduled daily via **Oban** (`FxSnapshotWorker`), with bounded on-demand historical backfill.
-- **Assets, Debts & Net Worth**: owned assets and liabilities with dated valuation histories, equity share quantities, date-accurate multi-currency historical conversion, category breakdowns, and net-worth history charts.
+- **Assets, Debts & Net Worth**: owned assets and liabilities with dated valuation histories, equity share quantities with automatic daily market-close valuation updates (**Oban** `EquityValuationWorker` at `22:30 UTC`), date-accurate multi-currency historical conversion, category breakdowns, and net-worth history charts.
 - **Daily Expenses**: quick expense logging by category, monthly summaries, day-by-day charts, period-over-period comparisons, and offline outbox sync on Apple & Android platforms.
 - **Shopping Lists & Price Comparison**: store catalog (with optional coordinates), reusable product catalog, shopping lists that complete into linked expenses, and cross-store normalized price comparisons.
 - **Behavioral Nudges & North Star Savings Goal**: spending-pattern analysis to detect high-spend time/category windows, nudge history, and rescued-cash tracking.
 - **Investor Profile & Yearly Review Gate**: financial capacity and risk tolerance scoring, target allocation, and an enforced annual review policy (`403 INVESTOR_PROFILE_REQUIRED` / `INVESTOR_PROFILE_EXPIRED`).
-- **Equity Insights**: technical indicator signals (Yahoo Finance / Twelve Data / EODHD provider chain) with optional Claude AI narratives and per-user quotas.
+- **Equity Insights**: technical indicator signals (Yahoo Finance / Twelve Data / EODHD provider chain) with per-user selectable AI narratives (**Anthropic Claude**, **Google Gemini API**, or **Antigravity Agent**), configurable models in Profile, and per-user quotas.
 
 ## Quick Start
 
@@ -79,7 +79,7 @@ Install `personal_financial_android/app/build/outputs/apk/debug/app-debug.apk` o
 | Script | Purpose |
 | --- | --- |
 | `scripts/dev-stack.sh` | Start, stop, restart, inspect status, and tail logs for local `personal_financial_phoenix` (`:4000`) |
-| `scripts/env.local.example.sh` | Template for git-ignored `scripts/env.local.sh` holding local `RESEND_API_KEY` / `ANTHROPIC_API_KEY` / `FX_PROVIDER_URL` |
+| `scripts/env.local.example.sh` | Template for git-ignored `scripts/env.local.sh` holding local `RESEND_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `FX_PROVIDER_URL` |
 | `scripts/deploy-phoenix-fly.sh` | Set up Fly.io app (`setup`), build Elixir release + run `/app/bin/migrate` + deploy (`deploy`), check status/logs, or run production release CLI (`cli`) |
 | `scripts/test-endpoints.sh` | End-to-end `curl` integration suite exercising every `/api/*` endpoint against a throwaway PostgreSQL database (or existing `BASE_URL`) |
 | `scripts/generate-api-client.sh` | Normalize `personal_financial_phoenix/openapi.json` and regenerate the Swift `WanakaAPI` client (`--check` verifies it is up to date) |
@@ -109,7 +109,48 @@ scripts/deploy-phoenix-fly.sh setup     # one-time: create Fly app, stage SECRET
 scripts/deploy-phoenix-fly.sh deploy    # build Elixir release, run /app/bin/migrate, deploy to Fly.io
 scripts/deploy-phoenix-fly.sh status    # inspect Fly machine status and /api/health
 scripts/deploy-phoenix-fly.sh logs      # tail live Fly logs
+```
+
+## Invites & Operations CLI
+
+All administrative tasks live in `PersonalFinancial.Release` (`personal_financial_phoenix/lib/personal_financial/release.ex`).
+
+### Production (Fly.io)
+
+Use Elixir's `~s(...)` string sigil to avoid double-quote escaping issues inside `fly ssh console`:
+
+```bash
+# Create an invite code AND send the invitation email via Resend
+# Optional opts: days: <int>, uses: <int> (default 1), note: ~s(...)
+scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.invite_send(~s(friend@example.com), days: 7)'
+
+# Generate an invite code without sending email (prints the code to share manually)
+scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.invite_create(uses: 1, days: 7)'
+
+# List all invite codes and their status (active / exhausted / expired / revoked)
 scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.invite_list()'
+
+# Revoke an invite code
+scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.invite_revoke(~s(CODE_HERE))'
+
+# Create a user or reset a password directly
+scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.user_add(~s(user@example.com), ~s(password))'
+scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.user_password(~s(user@example.com), ~s(new-password))'
+
+# Trigger on-demand FX snapshot or daily equity market-close sync
+scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.fx_snapshot()'
+scripts/deploy-phoenix-fly.sh cli 'PersonalFinancial.Release.sync_equity_valuations()'
+```
+
+### Local
+
+Run the same helpers locally via `mix run --no-start` (source `scripts/env.local.sh` first if you want `invite_send/2` to deliver real email via Resend instead of logging):
+
+```bash
+(cd personal_financial_phoenix && mix run --no-start -e 'PersonalFinancial.Release.invite_send("friend@example.com", days: 7)')
+(cd personal_financial_phoenix && mix run --no-start -e 'PersonalFinancial.Release.invite_create(uses: 1, days: 7)')
+(cd personal_financial_phoenix && mix run --no-start -e 'PersonalFinancial.Release.invite_list()')
+(cd personal_financial_phoenix && mix run --no-start -e 'PersonalFinancial.Release.sync_equity_valuations()')
 ```
 
 See [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) for architecture conventions, cross-stack workflows, and agent instructions.
