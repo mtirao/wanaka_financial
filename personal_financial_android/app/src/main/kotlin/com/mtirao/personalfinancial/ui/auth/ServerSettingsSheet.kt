@@ -22,9 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dns
 import com.mtirao.personalfinancial.data.AppPreferences
 import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
+import com.mtirao.personalfinancial.ui.components.SheetHeader
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,9 +51,14 @@ fun ServerSettingsSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Server address", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = Icons.Rounded.Dns,
+                title = "Server address",
+                subtitle = "Configure the Personal Financial backend API URL.",
+                onDismiss = onDismiss,
+            )
             Text(
-                "Enter your Personal Financial backend API URL. On an emulator, $defaultUrl reaches your host computer. On a physical phone on Wi-Fi, use http://<Your-Mac>.local:4000/api or its LAN IP.",
+                "On an emulator, $defaultUrl reaches your host computer. On a physical phone on Wi-Fi, use http://<Your-Mac>.local:4000/api or its LAN IP.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

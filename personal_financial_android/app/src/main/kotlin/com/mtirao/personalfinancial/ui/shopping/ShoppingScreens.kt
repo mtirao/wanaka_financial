@@ -19,11 +19,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Tag
@@ -245,13 +247,49 @@ fun ShoppingScreen(
                             if (openLists.isNotEmpty()) {
                                 item { Text("Active", style = MaterialTheme.typography.titleMedium) }
                                 items(openLists, key = { it.id }) { list ->
-                                    ShoppingListSummaryCard(list = list, onClick = { onOpenList(list.id) })
+                                    ShoppingListSummaryCard(
+                                        list = list,
+                                        onClick = { onOpenList(list.id) },
+                                        onDuplicate = {
+                                            coordinator.requireInvestorProfile(sessionState) {
+                                                actionError = null
+                                                scope.launch {
+                                                    try {
+                                                        val duplicated = controller.duplicateList(list.id)
+                                                        onOpenList(duplicated.id)
+                                                    } catch (e: ApiError) {
+                                                        actionError = e.errorDescription
+                                                    } catch (t: Throwable) {
+                                                        actionError = t.localizedMessage ?: "Couldn’t duplicate shopping list."
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    )
                                 }
                             }
                             if (completedLists.isNotEmpty()) {
                                 item { Text("History", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp)) }
                                 items(completedLists, key = { it.id }) { list ->
-                                    ShoppingListSummaryCard(list = list, onClick = { onOpenList(list.id) })
+                                    ShoppingListSummaryCard(
+                                        list = list,
+                                        onClick = { onOpenList(list.id) },
+                                        onDuplicate = {
+                                            coordinator.requireInvestorProfile(sessionState) {
+                                                actionError = null
+                                                scope.launch {
+                                                    try {
+                                                        val duplicated = controller.duplicateList(list.id)
+                                                        onOpenList(duplicated.id)
+                                                    } catch (e: ApiError) {
+                                                        actionError = e.errorDescription
+                                                    } catch (t: Throwable) {
+                                                        actionError = t.localizedMessage ?: "Couldn’t duplicate shopping list."
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -468,7 +506,11 @@ private data class MapPickerRequest(
 )
 
 @Composable
-private fun ShoppingListSummaryCard(list: ShoppingListSummary, onClick: () -> Unit) {
+private fun ShoppingListSummaryCard(
+    list: ShoppingListSummary,
+    onClick: () -> Unit,
+    onDuplicate: () -> Unit,
+) {
     val isCompleted = list.status == ShoppingListStatus.COMPLETED
     SectionCard(
         modifier = Modifier.clickable(onClick = onClick),
@@ -477,7 +519,7 @@ private fun ShoppingListSummaryCard(list: ShoppingListSummary, onClick: () -> Un
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(list.displayTitle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
@@ -505,6 +547,13 @@ private fun ShoppingListSummaryCard(list: ShoppingListSummary, onClick: () -> Un
                     )
                 }
             }
+            IconButton(onClick = onDuplicate) {
+                Icon(
+                    Icons.Rounded.ContentCopy,
+                    contentDescription = "Duplicate list",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -517,6 +566,7 @@ fun ShoppingListDetailScreen(
     sessionStore: SessionStore,
     coordinator: NavigationCoordinator,
     onBack: () -> Unit,
+    onOpenList: (String) -> Unit = {},
 ) {
     val uiState by controller.state.collectAsState()
     val sessionState by sessionStore.state.collectAsState()
@@ -528,6 +578,7 @@ fun ShoppingListDetailScreen(
     var addingItem by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ShoppingListItem?>(null) }
     var editingHeader by remember { mutableStateOf(false) }
+    var sharingList by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var alsoDeleteExpense by remember { mutableStateOf(false) }
 
@@ -574,6 +625,28 @@ fun ShoppingListDetailScreen(
                             ) {
                                 Icon(Icons.Rounded.Edit, contentDescription = "Edit list")
                             }
+                        }
+                        IconButton(onClick = { sharingList = true }) {
+                            Icon(Icons.Rounded.Share, contentDescription = "Share list")
+                        }
+                        IconButton(
+                            onClick = {
+                                coordinator.requireInvestorProfile(sessionState) {
+                                    error = null
+                                    scope.launch {
+                                        try {
+                                            val duplicated = controller.duplicateList(d.id)
+                                            onOpenList(duplicated.id)
+                                        } catch (e: ApiError) {
+                                            error = e.errorDescription
+                                        } catch (t: Throwable) {
+                                            error = t.localizedMessage ?: "Couldn’t duplicate shopping list."
+                                        }
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate list")
                         }
                         IconButton(onClick = { confirmingDelete = true }) {
                             Icon(Icons.Rounded.Delete, contentDescription = "Delete list", tint = MaterialTheme.colorScheme.error)
@@ -787,6 +860,15 @@ fun ShoppingListDetailScreen(
                 onDismiss = { editingItem = null },
             )
         }
+    }
+
+    if (sharingList && currentDetail != null) {
+        ShoppingListShareSheet(
+            listId = currentDetail.id,
+            listTitle = currentDetail.displayTitle,
+            controller = controller,
+            onDismiss = { sharingList = false },
+        )
     }
 
     if (editingHeader && currentDetail != null) {

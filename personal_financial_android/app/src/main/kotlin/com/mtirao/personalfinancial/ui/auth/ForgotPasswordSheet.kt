@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,7 @@ import com.mtirao.personalfinancial.data.SessionStore
 import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
 import com.mtirao.personalfinancial.ui.components.SectionCard
+import com.mtirao.personalfinancial.ui.components.SheetHeader
 import kotlinx.coroutines.launch
 
 private enum class ResetStep { REQUEST, RESET }
@@ -63,7 +66,13 @@ fun ForgotPasswordSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Reset password", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = Icons.Rounded.LockReset,
+                title = "Reset password",
+                subtitle = "Request a reset link by email or enter an existing reset token.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSubmitting,
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(

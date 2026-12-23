@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +45,7 @@ import com.mtirao.personalfinancial.ui.components.FieldErrorText
 import com.mtirao.personalfinancial.ui.components.LegalDocumentKind
 import com.mtirao.personalfinancial.ui.components.LegalDocumentSheet
 import com.mtirao.personalfinancial.ui.components.SectionCard
+import com.mtirao.personalfinancial.ui.components.SheetHeader
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,7 +84,17 @@ fun RegisterSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Create account", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = Icons.Rounded.PersonAdd,
+                title = "Create account",
+                subtitle = if (mode == RegistrationMode.INVITE) {
+                    "Enter your beta invite code and email to get started."
+                } else {
+                    "Start tracking your net worth, assets, and spending."
+                },
+                onDismiss = onDismiss,
+                dismissEnabled = !isSubmitting,
+            )
 
             if (pendingEmail != null) {
                 SectionCard {

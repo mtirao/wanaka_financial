@@ -396,6 +396,20 @@ interface DefaultApi {
     suspend fun deleteValuation(@Path("id") id: kotlin.String, @Path("valuationId") valuationId: kotlin.String): Response<Unit>
 
     /**
+     * Duplicate a shopping list and its items into a new open list
+     * 
+     * Responses:
+     *  - 404: `id` not found
+     *  - 201: 
+     *  - 0: Error response (any 4xx/5xx status)
+     *
+     * @param id 
+     * @return [ShoppingListDetailDTO]
+     */
+    @POST("shopping-lists/{id}/duplicate")
+    suspend fun duplicateShoppingList(@Path("id") id: kotlin.String): Response<ShoppingListDetailDTO>
+
+    /**
      * Export all data owned by the signed-in user as a portable JSON archive
      * 
      * Responses:

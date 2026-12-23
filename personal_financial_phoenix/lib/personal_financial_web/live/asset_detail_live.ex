@@ -743,246 +743,228 @@ defmodule PersonalFinancialWeb.AssetDetailLive do
 
       <!-- Equity Insights Modal (Yahoo Finance / TwelveData / EODHD + AI + One-Click Valuation Update) -->
       <%= if @modal == :insights do %>
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div class="flex items-start justify-between gap-4">
-              <div>
-                <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-                  {String.upcase(String.trim(@asset.name))} insights
-                </h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                  Live Yahoo Finance market close, technical indicators, AI summary, and one-click valuation update.
-                </p>
-              </div>
-              <button type="button" phx-click="close_modal" class="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
-                ✕
-              </button>
+        <.modal_sheet
+          id="equity-insights-modal"
+          title={"#{String.upcase(String.trim(@asset.name))} insights"}
+          subtitle="Live Yahoo Finance market close, technical indicators, AI summary, and one-click valuation update."
+          icon={:chart}
+          tone={:sky}
+          size={:xl}
+        >
+          <%= if @insight_loading do %>
+            <div role="status" aria-live="polite" class="flex flex-col items-center justify-center gap-3 py-10 text-center">
+              <svg class="size-8 animate-spin text-brand-600 dark:text-brand-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+              <p class="text-sm font-medium text-slate-700 dark:text-slate-200">
+                Fetching market data &amp; generating narrative via {@ai_engine.label} ({@ai_engine.model})…
+              </p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                Analyzing {String.upcase(String.trim(@asset.name))}
+              </p>
             </div>
+          <% end %>
 
-            <%= if @insight_loading do %>
-              <div role="status" aria-live="polite" class="flex flex-col items-center justify-center gap-3 py-10 text-center">
-                <svg class="size-8 animate-spin text-brand-600 dark:text-brand-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-                </svg>
-                <p class="text-sm font-medium text-slate-700 dark:text-slate-200">
-                  Fetching market data &amp; generating narrative via {@ai_engine.label} ({@ai_engine.model})…
-                </p>
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                  Analyzing {String.upcase(String.trim(@asset.name))}
-                </p>
-              </div>
-            <% end %>
+          <%= if @insight_error do %>
+            <.modal_alert tone={:error} message={@insight_error} />
+          <% end %>
 
-            <%= if @insight_error do %>
-              <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-                {@insight_error}
-              </div>
-              <div class="mt-4 flex justify-end gap-2">
-                <button type="button" phx-click="close_modal" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
-                  Close
-                </button>
-                <button type="button" phx-click="refresh_insights" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-                  Try again
-                </button>
-              </div>
-            <% end %>
+          <%= if data = @insight_data do %>
+            <% ind = data.indicators %>
+            <% close_px = Float.round(ind.close * 1.0, 2) %>
+            <% pos_total = if @qty_float, do: Float.round(close_px * @qty_float, 2), else: nil %>
+            <% diff = Float.round(close_px - @unit_value, 2) %>
 
-            <%= if data = @insight_data do %>
-              <% ind = data.indicators %>
-              <% close_px = Float.round(ind.close * 1.0, 2) %>
-              <% pos_total = if @qty_float, do: Float.round(close_px * @qty_float, 2), else: nil %>
-              <% diff = Float.round(close_px - @unit_value, 2) %>
-
-              <div class="mt-5 space-y-5">
-                <!-- Signal & Price Hero -->
-                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
-                  <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p class="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Latest market close (per share)
+            <div class="space-y-5">
+              <!-- Signal & Price Hero -->
+              <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p class="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Latest market close (per share)
+                    </p>
+                    <div class="mt-1 flex flex-wrap items-baseline gap-2.5">
+                      <p class="text-3xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
+                        {format_money(close_px, @asset.currency)}
                       </p>
-                      <div class="mt-1 flex flex-wrap items-baseline gap-2.5">
-                        <p class="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                          {format_money(close_px, @asset.currency)}
-                        </p>
-                        <%= if diff != 0.0 do %>
-                          <span class={[
-                            "rounded-lg px-2 py-0.5 text-xs font-semibold",
-                            diff > 0 && "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
-                            diff < 0 && "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-                          ]}>
-                            {if diff > 0, do: "+", else: ""}{format_money(diff, @asset.currency)} vs recorded
-                          </span>
-                        <% end %>
-                      </div>
-                      <%= if pos_total do %>
-                        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                          Position total ({numeric_input_value(@asset.quantity)} shares): <strong class="text-slate-800 dark:text-slate-200">{format_money(pos_total, @asset.currency)}</strong>
-                        </p>
+                      <%= if diff != 0.0 do %>
+                        <span class={[
+                          "rounded-lg px-2 py-0.5 text-xs font-semibold tabular-nums",
+                          diff > 0 && "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+                          diff < 0 && "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                        ]}>
+                          {if diff > 0, do: "+", else: ""}{format_money(diff, @asset.currency)} vs recorded
+                        </span>
                       <% end %>
                     </div>
+                    <%= if pos_total do %>
+                      <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Position total ({numeric_input_value(@asset.quantity)} shares): <strong class="text-slate-800 dark:text-slate-200">{format_money(pos_total, @asset.currency)}</strong>
+                      </p>
+                    <% end %>
+                  </div>
 
-                    <span class={["rounded-full px-3 py-1 text-xs font-bold", signal_badge(data.signal)]}>
-                      {data.emoji} {data.signal} ({if data.score > 0, do: "+#{data.score}", else: data.score})
-                    </span>
+                  <span class={["rounded-full px-3 py-1 text-xs font-bold", signal_badge(data.signal)]}>
+                    {data.emoji} {data.signal} ({if data.score > 0, do: "+#{data.score}", else: data.score})
+                  </span>
+                </div>
+              </div>
+
+              <!-- AI Narrative -->
+              <%= if data.aiSummary do %>
+                <div class="rounded-xl border border-brand-200/80 bg-brand-50/40 p-4 dark:border-brand-900/50 dark:bg-brand-500/10">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+                      ✨ AI Summary · {@ai_engine.label} ({@ai_engine.model})
+                    </p>
+                    <.link navigate="/profile" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+                      Change AI engine
+                    </.link>
+                  </div>
+                  <p class="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-200">{data.aiSummary}</p>
+                </div>
+              <% else %>
+                <%= if data.aiNote do %>
+                  <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                    <span>{data.aiNote} ({@ai_engine.label})</span>
+                    <.link navigate="/profile" class="font-medium text-brand-600 hover:underline dark:text-brand-400">
+                      Switch AI engine
+                    </.link>
+                  </div>
+                <% end %>
+              <% end %>
+
+              <!-- Technical Indicators Grid -->
+              <div>
+                <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Technical indicators
+                </h3>
+                <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
+                    <p class="text-xs text-slate-500">RSI (14)</p>
+                    <p class="mt-0.5 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{fmt_opt(ind.rsi, 1)}</p>
+                  </div>
+                  <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
+                    <p class="text-xs text-slate-500">MACD histogram</p>
+                    <p class="mt-0.5 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {if is_number(ind.macdHistogram) and ind.macdHistogram > 0, do: "+", else: ""}{fmt_opt(ind.macdHistogram, 4)}
+                    </p>
+                  </div>
+                  <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
+                    <p class="text-xs text-slate-500">Bollinger %B</p>
+                    <p class="mt-0.5 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{fmt_opt(ind.bbPctB, 2)}</p>
+                    <%= if ind.bbLower && ind.bbUpper do %>
+                      <p class="mt-0.5 truncate text-[11px] text-slate-400">
+                        {format_money(Float.round(ind.bbLower * 1.0, 2), @asset.currency)} – {format_money(Float.round(ind.bbUpper * 1.0, 2), @asset.currency)}
+                      </p>
+                    <% end %>
+                  </div>
+                  <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
+                    <p class="text-xs text-slate-500">SMA-50</p>
+                    <p class="mt-0.5 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {if ind.sma50, do: format_money(Float.round(ind.sma50 * 1.0, 2), @asset.currency), else: "—"}
+                    </p>
+                  </div>
+                  <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
+                    <p class="text-xs text-slate-500">SMA-200</p>
+                    <p class="mt-0.5 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {if ind.sma200, do: format_money(Float.round(ind.sma200 * 1.0, 2), @asset.currency), else: "—"}
+                    </p>
+                  </div>
+                  <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
+                    <p class="text-xs text-slate-500">Volume</p>
+                    <p class="mt-0.5 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">{fmt_volume(ind.volume)}</p>
+                    <%= if ind.volumeAvg20d do %>
+                      <p class="mt-0.5 text-[11px] text-slate-400">
+                        Avg {fmt_volume(ind.volumeAvg20d)}{if ind.volumeSpike, do: " · Spike", else: ""}
+                      </p>
+                    <% end %>
                   </div>
                 </div>
+              </div>
 
-                <!-- AI Narrative -->
-                <%= if data.aiSummary do %>
-                  <div class="rounded-xl border border-brand-200/80 bg-brand-50/40 p-4 dark:border-brand-900/50 dark:bg-brand-500/10">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <p class="text-xs font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300">
-                        ✨ AI Summary · {@ai_engine.label} ({@ai_engine.model})
-                      </p>
-                      <.link navigate="/profile" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
-                        Change AI engine
-                      </.link>
-                    </div>
-                    <p class="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-200">{data.aiSummary}</p>
-                  </div>
-                <% else %>
-                  <%= if data.aiNote do %>
-                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                      <span>{data.aiNote} ({@ai_engine.label})</span>
-                      <.link navigate="/profile" class="font-medium text-brand-600 hover:underline dark:text-brand-400">
-                        Switch AI engine
-                      </.link>
-                    </div>
-                  <% end %>
-                <% end %>
-
-                <!-- Technical Indicators Grid -->
+              <!-- Signal Drivers -->
+              <%= if data.reasons != [] do %>
                 <div>
                   <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Technical indicators
+                    Signal drivers
                   </h3>
-                  <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                    <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
-                      <p class="text-xs text-slate-500">RSI (14)</p>
-                      <p class="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{fmt_opt(ind.rsi, 1)}</p>
-                    </div>
-                    <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
-                      <p class="text-xs text-slate-500">MACD histogram</p>
-                      <p class="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
-                        {if is_number(ind.macdHistogram) and ind.macdHistogram > 0, do: "+", else: ""}{fmt_opt(ind.macdHistogram, 4)}
-                      </p>
-                    </div>
-                    <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
-                      <p class="text-xs text-slate-500">Bollinger %B</p>
-                      <p class="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{fmt_opt(ind.bbPctB, 2)}</p>
-                      <%= if ind.bbLower && ind.bbUpper do %>
-                        <p class="mt-0.5 truncate text-[11px] text-slate-400">
-                          {format_money(Float.round(ind.bbLower * 1.0, 2), @asset.currency)} – {format_money(Float.round(ind.bbUpper * 1.0, 2), @asset.currency)}
-                        </p>
-                      <% end %>
-                    </div>
-                    <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
-                      <p class="text-xs text-slate-500">SMA-50</p>
-                      <p class="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
-                        {if ind.sma50, do: format_money(Float.round(ind.sma50 * 1.0, 2), @asset.currency), else: "—"}
-                      </p>
-                    </div>
-                    <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
-                      <p class="text-xs text-slate-500">SMA-200</p>
-                      <p class="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
-                        {if ind.sma200, do: format_money(Float.round(ind.sma200 * 1.0, 2), @asset.currency), else: "—"}
-                      </p>
-                    </div>
-                    <div class="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-800">
-                      <p class="text-xs text-slate-500">Volume</p>
-                      <p class="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{fmt_volume(ind.volume)}</p>
-                      <%= if ind.volumeAvg20d do %>
-                        <p class="mt-0.5 text-[11px] text-slate-400">
-                          Avg {fmt_volume(ind.volumeAvg20d)}{if ind.volumeSpike, do: " · Spike", else: ""}
-                        </p>
-                      <% end %>
-                    </div>
-                  </div>
+                  <ul class="space-y-1 text-sm text-slate-600 dark:text-slate-300">
+                    <%= for reason <- data.reasons do %>
+                      <li>• {reason}</li>
+                    <% end %>
+                  </ul>
                 </div>
+              <% end %>
 
-                <!-- Signal Drivers -->
-                <%= if data.reasons != [] do %>
-                  <div>
-                    <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      Signal drivers
-                    </h3>
-                    <ul class="space-y-1 text-sm text-slate-600 dark:text-slate-300">
-                      <%= for reason <- data.reasons do %>
-                        <li>• {reason}</li>
-                      <% end %>
-                    </ul>
-                  </div>
-                <% end %>
+              <%= if @modal_error do %>
+                <.modal_alert tone={:error} message={@modal_error} />
+              <% end %>
 
-                <%= if @modal_error do %>
-                  <div class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-                    {@modal_error}
-                  </div>
-                <% end %>
+              <%= if @insight_saved_today do %>
+                <.modal_alert
+                  tone={:success}
+                  message={"Updated #{@asset.name} share price to #{format_money(close_px, @asset.currency)} for today."}
+                />
+              <% end %>
 
-                <%= if @insight_saved_today do %>
-                  <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
-                    ✓ Updated {@asset.name} share price to {format_money(close_px, @asset.currency)} for today.
-                  </div>
-                <% end %>
+              <p class="text-xs text-slate-400">
+                Technical indicators, signals, and AI summaries are for informational purposes only and do not constitute financial, investment, or tax advice.
+              </p>
+            </div>
+          <% end %>
 
-                <p class="text-xs text-slate-400">
-                  Technical indicators, signals, and AI summaries are for informational purposes only and do not constitute financial, investment, or tax advice.
-                </p>
-
-                <div class="flex flex-wrap justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    phx-click="refresh_insights"
-                    class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    Refresh
-                  </button>
-                  <button
-                    type="button"
-                    phx-click="apply_market_close"
-                    class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-                  >
-                    Update value to {format_money(close_px, @asset.currency)}
-                  </button>
-                </div>
-              </div>
+          <:footer>
+            <%= cond do %>
+              <% @insight_error -> %>
+                <button type="button" phx-click="close_modal" class={modal_cancel_button_class()}>
+                  Close
+                </button>
+                <button type="button" phx-click="refresh_insights" class={modal_primary_button_class()}>
+                  Try again
+                </button>
+              <% data = @insight_data -> %>
+                <% close_px = Float.round(data.indicators.close * 1.0, 2) %>
+                <button type="button" phx-click="refresh_insights" class={modal_cancel_button_class()}>
+                  Refresh
+                </button>
+                <button type="button" phx-click="apply_market_close" class={modal_primary_button_class()}>
+                  Update value to {format_money(close_px, @asset.currency)}
+                </button>
+              <% true -> %>
+                <button type="button" phx-click="close_modal" class={modal_cancel_button_class()}>
+                  Close
+                </button>
             <% end %>
-          </div>
-        </div>
+          </:footer>
+        </.modal_sheet>
       <% end %>
 
       <!-- Add / Edit Valuation Modal -->
       <%= if @modal in [:add_val, :edit_val] do %>
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-                {if @modal == :add_val, do: "Record valuation", else: "Edit valuation"}
-              </h2>
-              <button type="button" phx-click="close_modal" class="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
-                ✕
-              </button>
-            </div>
+        <.modal_sheet
+          id="valuation-modal"
+          title={if @modal == :add_val, do: "Record valuation", else: "Edit valuation"}
+          subtitle={"#{@asset.name} · #{@asset.currency} — earlier valuations stay preserved in history."}
+          icon={:chart}
+          tone={:brand}
+          size={:md}
+          form_submit={if @modal == :add_val, do: "save_add_val", else: "save_edit_val"}
+        >
+          <%= if @modal_error do %>
+            <.modal_alert tone={:error} message={@modal_error} />
+          <% end %>
 
-            <%= if @modal_error do %>
-              <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-                {@modal_error}
-              </div>
-            <% end %>
+          <%= if @quote_error do %>
+            <.modal_alert tone={:warning} message={@quote_error} />
+          <% end %>
 
-            <%= if @quote_error do %>
-              <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-                {@quote_error}
-              </div>
-            <% end %>
-
-            <form phx-submit={if @modal == :add_val, do: "save_add_val", else: "save_edit_val"} class="mt-5 space-y-4">
+          <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div class="space-y-4">
               <div>
                 <div class="flex items-center justify-between gap-2">
-                  <label for="val_value" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  <label for="val_value" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     {if @is_equity && @qty_float, do: "Price per share (#{@asset.currency})", else: "Value (#{@asset.currency})"}
                   </label>
                   <%= if @modal == :add_val && @is_equity do %>
@@ -1011,136 +993,148 @@ defmodule PersonalFinancialWeb.AssetDetailLive do
                   step="0.01"
                   min="0"
                   required
+                  placeholder="0.00"
                   value={@val_prefill_value || (if @editing_val, do: numeric_input_value(@editing_val.value), else: "")}
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  class={modal_input_class() <> " font-semibold tabular-nums"}
                 />
               </div>
 
               <div>
-                <label for="val_date" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Date</label>
+                <label for="val_date" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Valuation date
+                </label>
                 <input
                   id="val_date"
                   name="valued_at"
                   type="date"
                   required
                   value={if @editing_val, do: @editing_val.valuedAt, else: Date.to_iso8601(Date.utc_today())}
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  class={modal_input_class()}
                 />
               </div>
-
-              <div>
-                <label for="val_note" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Note <span class="text-xs font-normal text-slate-400">(optional)</span>
-                </label>
-                <input
-                  id="val_note"
-                  name="note"
-                  type="text"
-                  maxlength="500"
-                  value={@val_prefill_note || (if @editing_val, do: @editing_val.note || "", else: "")}
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                />
-              </div>
-
-              <div class="flex justify-end gap-2 pt-2">
-                <button type="button" phx-click="close_modal" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
-                  Cancel
-                </button>
-                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-                  Save
-                </button>
-              </div>
-            </form>
+            </div>
           </div>
-        </div>
+
+          <div>
+            <div class="flex items-center justify-between">
+              <label for="val_note" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Note
+              </label>
+              <span class="text-[11px] text-slate-400">Optional</span>
+            </div>
+            <input
+              id="val_note"
+              name="note"
+              type="text"
+              maxlength="500"
+              placeholder="e.g. Monthly statement, market close"
+              value={@val_prefill_note || (if @editing_val, do: @editing_val.note || "", else: "")}
+              class={modal_input_class()}
+            />
+          </div>
+
+          <:footer>
+            <button type="button" phx-click="close_modal" class={modal_cancel_button_class()}>
+              Cancel
+            </button>
+            <button type="submit" class={modal_primary_button_class()}>
+              Save
+            </button>
+          </:footer>
+        </.modal_sheet>
       <% end %>
 
       <!-- Edit Holding Metadata Modal -->
       <%= if @modal == :edit_holding do %>
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-semibold text-slate-900 dark:text-white">Edit holding</h2>
-              <button type="button" phx-click="close_modal" class="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
-                ✕
-              </button>
-            </div>
+        <.modal_sheet
+          id="edit-holding-modal"
+          title="Edit holding"
+          subtitle={"Update details for #{@asset.name}. Currency stays locked to #{@asset.currency}."}
+          icon={:pencil}
+          tone={:brand}
+          size={:md}
+          form_submit="save_edit_holding"
+        >
+          <%= if @modal_error do %>
+            <.modal_alert tone={:error} message={@modal_error} />
+          <% end %>
 
-            <%= if @modal_error do %>
-              <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-                {@modal_error}
-              </div>
-            <% end %>
-
-            <form phx-submit="save_edit_holding" class="mt-5 space-y-4">
-              <div>
-                <label for="edit_name" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  {if (@edit_category || @asset.category) == "equity", do: "Ticker / stock name", else: "Name"}
-                </label>
-                <input
-                  id="edit_name"
-                  name="name"
-                  type="text"
-                  required
-                  maxlength="80"
-                  value={@asset.name}
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label for="edit_category" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Category</label>
-                <select
-                  id="edit_category"
-                  name="category"
-                  phx-change="edit_category_changed"
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                >
-                  <%= for cat <- @categories do %>
-                    <option value={cat} selected={cat == (@edit_category || @asset.category)}>{category_label(cat)}</option>
-                  <% end %>
-                </select>
-              </div>
-
-              <%= if (@edit_category || @asset.category) == "equity" do %>
-                <div>
-                  <label for="edit_quantity" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    Shares / units <span class="text-xs font-normal text-slate-400">(optional)</span>
-                  </label>
-                  <input
-                    id="edit_quantity"
-                    name="quantity"
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={numeric_input_value(@asset.quantity)}
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-              <% end %>
-
-              <div>
-                <label for="edit_notes" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Notes</label>
-                <textarea
-                  id="edit_notes"
-                  name="notes"
-                  rows="2"
-                  maxlength="500"
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                >{@asset.notes || ""}</textarea>
-              </div>
-
-              <div class="flex justify-end gap-2 pt-2">
-                <button type="button" phx-click="close_modal" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
-                  Cancel
-                </button>
-                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-                  Save changes
-                </button>
-              </div>
-            </form>
+          <div>
+            <label for="edit_name" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              {if (@edit_category || @asset.category) == "equity", do: "Ticker / stock name", else: "Name"}
+            </label>
+            <input
+              id="edit_name"
+              name="name"
+              type="text"
+              required
+              maxlength="80"
+              value={@asset.name}
+              class={modal_input_class()}
+            />
           </div>
-        </div>
+
+          <div>
+            <label for="edit_category" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Category
+            </label>
+            <select
+              id="edit_category"
+              name="category"
+              phx-change="edit_category_changed"
+              class={modal_select_class()}
+            >
+              <%= for cat <- @categories do %>
+                <option value={cat} selected={cat == (@edit_category || @asset.category)}>{category_label(cat)}</option>
+              <% end %>
+            </select>
+          </div>
+
+          <%= if (@edit_category || @asset.category) == "equity" do %>
+            <div>
+              <div class="flex items-center justify-between">
+                <label for="edit_quantity" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Shares / units
+                </label>
+                <span class="text-[11px] text-slate-400">Optional</span>
+              </div>
+              <input
+                id="edit_quantity"
+                name="quantity"
+                type="number"
+                step="any"
+                min="0"
+                value={numeric_input_value(@asset.quantity)}
+                class={modal_input_class()}
+              />
+            </div>
+          <% end %>
+
+          <div>
+            <div class="flex items-center justify-between">
+              <label for="edit_notes" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Notes
+              </label>
+              <span class="text-[11px] text-slate-400">Optional</span>
+            </div>
+            <textarea
+              id="edit_notes"
+              name="notes"
+              rows="2"
+              maxlength="500"
+              class={modal_textarea_class()}
+            >{@asset.notes || ""}</textarea>
+          </div>
+
+          <:footer>
+            <button type="button" phx-click="close_modal" class={modal_cancel_button_class()}>
+              Cancel
+            </button>
+            <button type="submit" class={modal_primary_button_class()}>
+              Save changes
+            </button>
+          </:footer>
+        </.modal_sheet>
       <% end %>
     </div>
     """

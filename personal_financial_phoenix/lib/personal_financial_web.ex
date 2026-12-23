@@ -57,6 +57,7 @@ defmodule PersonalFinancialWeb do
       import Phoenix.Component
       import PersonalFinancialWeb.Format
       import PersonalFinancialWeb.Charts
+      import PersonalFinancialWeb.ModalComponents
 
       alias Phoenix.LiveView.JS
 

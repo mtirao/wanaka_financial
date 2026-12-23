@@ -580,6 +580,7 @@ defmodule PersonalFinancial.Shopping do
 
         Events.broadcast(user_id, :shopping_changed)
         Events.broadcast(user_id, :expenses_changed)
+        Events.broadcast_shared_shopping(updated.share_token, :updated)
         load_list_detail(user_id, updated)
       end
     end
@@ -599,8 +600,402 @@ defmodule PersonalFinancial.Shopping do
 
         {_, [updated | _]} ->
           Events.broadcast(user_id, :shopping_changed)
+          Events.broadcast_shared_shopping(updated.share_token, :updated)
           load_list_detail(user_id, updated)
       end
+    end
+  end
+
+  # ------------------------------------------------------------------ Sharing (Guest-Accessible Links)
+
+  @share_token_regex ~r/\A[A-Za-z0-9_-]{16,64}\z/
+  @allowed_shared_item_keys MapSet.new(["purchased", "unitPrice", "totalPrice"])
+
+  @doc """
+  Enables sharing for a user-owned shopping list (idempotently returning the
+  existing token if already shared, or generating a 192-bit URL-safe token).
+  """
+  def share_shopping_list(user_id, list_id) do
+    with {:ok, lst} <- require_list(user_id, list_id) do
+      case lst.share_token do
+        token when is_binary(token) and byte_size(token) >= 16 ->
+          {:ok,
+           %{
+             shareToken: token,
+             sharedAt: (lst.shared_at || lst.updated_at) |> DateTime.to_iso8601()
+           }}
+
+        _ ->
+          now = DateTime.utc_now()
+          token = generate_share_token()
+
+          {count, rows} =
+            from(l in ShoppingList, where: l.user_id == ^user_id and l.id == ^list_id, select: l)
+            |> Repo.update_all(set: [share_token: token, shared_at: now, updated_at: now])
+
+          case {count, rows} do
+            {0, _} ->
+              list_not_found()
+
+            {_, [updated | _]} ->
+              Events.broadcast(user_id, :shopping_changed)
+
+              {:ok,
+               %{
+                 shareToken: updated.share_token,
+                 sharedAt: DateTime.to_iso8601(updated.shared_at)
+               }}
+          end
+      end
+    end
+  end
+
+  @doc """
+  Revokes an active share link for a user-owned shopping list. Any previously
+  distributed link immediately returns 404.
+  """
+  def revoke_shopping_list_share(user_id, list_id) do
+    with {:ok, lst} <- require_list(user_id, list_id) do
+      now = DateTime.utc_now()
+
+      from(l in ShoppingList, where: l.user_id == ^user_id and l.id == ^list_id)
+      |> Repo.update_all(set: [share_token: nil, shared_at: nil, updated_at: now])
+
+      Events.broadcast(user_id, :shopping_changed)
+      Events.broadcast_shared_shopping(lst.share_token, :revoked)
+      :ok
+    end
+  end
+
+  @doc """
+  Fetches a sanitized shopping list DTO for an unauthenticated guest holding
+  a valid share token. Never leaks owner identity or linked expense IDs.
+  """
+  def get_shared_shopping_list(token) when is_binary(token) do
+    with :ok <- validate_share_token(token),
+         {:ok, lst} <- require_shared_list(token),
+         {:ok, st} <- require_store(lst.user_id, lst.store_id) do
+      raw_items = list_items_of_list(lst.id)
+      prod_map = list_product_rows(lst.user_id) |> Map.new(&{&1.id, to_product_dto(&1)})
+
+      item_dtos =
+        for i <- raw_items,
+            prod = Map.get(prod_map, i.product_id),
+            not is_nil(prod) do
+          to_shared_item_dto(prod, i)
+        end
+
+      {:ok, to_shared_list_dto(st, lst, item_dtos, raw_items)}
+    end
+  end
+
+  def get_shared_shopping_list(_), do: shared_list_not_found()
+
+  @doc """
+  Restricted guest mutation on a shared shopping list item.
+  Recipients may ONLY mark an item as purchased/unpurchased and update its
+  unit/total price while the list is open.
+  """
+  def patch_shared_shopping_item(token, item_id, params)
+      when is_binary(token) and is_binary(item_id) and is_map(params) do
+    with :ok <- validate_share_token(token),
+         {:ok, lst} <- require_shared_list(token),
+         :ok <- ensure_shared_list_open(lst),
+         {:ok, existing} <- require_item(lst.id, item_id),
+         :ok <- ensure_allowed_shared_keys(params),
+         {:ok, req} <- merge_shared_item_patch(existing, params),
+         :ok <- validate_item(existing.quantity, req.unit_price, req.total_price, existing.notes) do
+      {up, tp} = Pricing.resolve_item_prices(existing.quantity, req.unit_price, req.total_price)
+      now = DateTime.utc_now()
+
+      {count, rows} =
+        from(i in ShoppingListItem, where: i.shopping_list_id == ^lst.id and i.id == ^existing.id, select: i)
+        |> Repo.update_all(
+          set: [
+            unit_price: up,
+            total_price: tp,
+            purchased: req.purchased,
+            updated_at: now
+          ]
+        )
+
+      case {count, rows} do
+        {0, _} ->
+          item_not_found()
+
+        {_, [saved | _]} ->
+          {:ok, prod} = require_product(lst.user_id, existing.product_id)
+          Events.broadcast(lst.user_id, :shopping_changed)
+          Events.broadcast_shared_shopping(token, :updated)
+          {:ok, to_shared_item_dto(to_product_dto(prod), saved)}
+      end
+    end
+  end
+
+  def patch_shared_shopping_item(_, _, _), do: {:error, :bad_request, "expected a JSON object"}
+
+  defp generate_share_token do
+    :crypto.strong_rand_bytes(24) |> Base.url_encode64(padding: false)
+  end
+
+  defp validate_share_token(token) do
+    if Regex.match?(@share_token_regex, token), do: :ok, else: shared_list_not_found()
+  end
+
+  defp require_shared_list(token) do
+    case Repo.one(from l in ShoppingList, where: l.share_token == ^token) do
+      nil -> shared_list_not_found()
+      l -> {:ok, l}
+    end
+  end
+
+  defp ensure_shared_list_open(%ShoppingList{status: "open"}), do: :ok
+
+  defp ensure_shared_list_open(_) do
+    {:error, 409, "SHOPPING_LIST_COMPLETED",
+     "This shopping list has already been completed and can no longer be edited."}
+  end
+
+  defp ensure_allowed_shared_keys(params) do
+    disallowed =
+      params
+      |> Map.keys()
+      |> Enum.reject(&MapSet.member?(@allowed_shared_item_keys, &1))
+
+    if disallowed == [] do
+      :ok
+    else
+      {:error, 403, "SHARED_ACTION_NOT_ALLOWED",
+       "Shared recipients can only mark items as purchased and update prices."}
+    end
+  end
+
+  defp merge_shared_item_patch(existing, params) do
+    up_pair =
+      case Map.fetch(params, "unitPrice") do
+        :error -> :absent
+        {:ok, v} -> with {:ok, n} <- parse_opt_number(v, "unitPrice"), do: {:present, n}
+      end
+
+    tp_pair =
+      case Map.fetch(params, "totalPrice") do
+        :error -> :absent
+        {:ok, v} -> with {:ok, n} <- parse_opt_number(v, "totalPrice"), do: {:present, n}
+      end
+
+    purchased =
+      case Map.fetch(params, "purchased") do
+        :error -> {:ok, existing.purchased}
+        {:ok, b} when is_boolean(b) -> {:ok, b}
+        _ -> {:error, :bad_request, "key \"purchased\" must be a boolean"}
+      end
+
+    with {:ok, up_st} <- (if is_tuple(up_pair) and elem(up_pair, 0) == :error, do: up_pair, else: {:ok, up_pair}),
+         {:ok, tp_st} <- (if is_tuple(tp_pair) and elem(tp_pair, 0) == :error, do: tp_pair, else: {:ok, tp_pair}),
+         {:ok, pur} <- purchased do
+      {final_up, final_tp} =
+        case {up_st, tp_st} do
+          {{:present, up}, :absent} -> {up, nil}
+          {:absent, {:present, tp}} -> {nil, tp}
+          {{:present, up}, {:present, tp}} -> {up, tp}
+          {:absent, :absent} -> {existing.unit_price, existing.total_price}
+        end
+
+      {:ok, %{unit_price: final_up, total_price: final_tp, purchased: pur}}
+    end
+  end
+
+  defp to_shared_item_dto(prod_dto, %ShoppingListItem{} = i) do
+    %{
+      id: i.id,
+      product: %{
+        name: prod_dto.name,
+        brand: prod_dto.brand,
+        presentation: prod_dto.presentation,
+        defaultUnit: prod_dto.defaultUnit
+      },
+      unit: i.unit,
+      quantity: JsonNumber.encode(i.quantity),
+      unitPrice: JsonNumber.encode(i.unit_price),
+      totalPrice: JsonNumber.encode(i.total_price),
+      purchased: i.purchased,
+      notes: i.notes,
+      position: i.position
+    }
+  end
+
+  defp to_shared_list_dto(%Store{} = st, %ShoppingList{} = l, item_dtos, raw_items) do
+    %{
+      shareToken: l.share_token,
+      title: l.title,
+      store: %{
+        name: st.name,
+        address: st.address,
+        latitude: st.latitude,
+        longitude: st.longitude
+      },
+      shoppingDate: Date.to_iso8601(l.shopping_date),
+      currency: l.currency,
+      category: l.category,
+      status: l.status,
+      notes: l.notes,
+      itemCount: length(raw_items),
+      purchasedCount: Enum.count(raw_items, & &1.purchased),
+      totalAmount: JsonNumber.encode(purchased_total(raw_items)),
+      items: item_dtos,
+      sharedAt: l.shared_at && DateTime.to_iso8601(l.shared_at)
+    }
+  end
+
+  defp shared_list_not_found,
+    do: {:error, 404, "SHARED_SHOPPING_LIST_NOT_FOUND", "This shared shopping list link is invalid or has been revoked."}
+
+  @doc """
+  Duplicates an existing shopping list into a brand-new `open` list dated today
+  (or optional `shoppingDate`), copying all items in order with `purchased: false`
+  and cleared prices (unless `copyPrices: true`) so historical product price
+  comparisons stay accurate.
+  """
+  def duplicate_shopping_list(user_id, list_id, params \\ %{}, today \\ Date.utc_today())
+
+  def duplicate_shopping_list(user_id, list_id, params, today) when is_map(params) do
+    with {:ok, source} <- require_list(user_id, list_id),
+         {:ok, opts} <- parse_duplicate_list(source, params, today),
+         :ok <- validate_list(opts.title, source.currency, source.category, source.notes),
+         {:ok, st} <- require_store(user_id, opts.store_id) do
+      source_items = list_items_of_list(source.id)
+      prod_map = list_product_rows(user_id) |> Map.new(&{&1.id, &1})
+      now = DateTime.utc_now()
+      new_lid = Ecto.UUID.generate()
+
+      new_list = %ShoppingList{
+        id: new_lid,
+        user_id: user_id,
+        store_id: st.id,
+        title: Validation.normalize_optional(opts.title),
+        shopping_date: opts.shopping_date,
+        currency: source.currency,
+        category: source.category,
+        status: "open",
+        expense_id: nil,
+        notes: source.notes,
+        created_at: now,
+        updated_at: now,
+        completed_at: nil
+      }
+
+      new_items =
+        source_items
+        |> Enum.with_index()
+        |> Enum.map(fn {it, idx} ->
+          %ShoppingListItem{
+            id: Ecto.UUID.generate(),
+            shopping_list_id: new_lid,
+            product_id: it.product_id,
+            unit: it.unit,
+            quantity: it.quantity,
+            unit_price: if(opts.copy_prices, do: it.unit_price, else: nil),
+            total_price: if(opts.copy_prices, do: it.total_price, else: nil),
+            purchased: false,
+            notes: it.notes,
+            position: idx,
+            created_at: now,
+            updated_at: now
+          }
+        end)
+
+      {:ok, _} =
+        Repo.transaction(fn ->
+          Repo.insert!(new_list)
+          Enum.each(new_items, &Repo.insert!/1)
+        end)
+
+      item_dtos =
+        for i <- new_items,
+            prod = Map.get(prod_map, i.product_id),
+            not is_nil(prod) do
+          to_item_dto(to_product_dto(prod), i)
+        end
+
+      Events.broadcast(user_id, :shopping_changed)
+      {:ok, to_list_detail_dto(to_store_dto(st), new_list, item_dtos, new_items)}
+    end
+  end
+
+  def duplicate_shopping_list(_user_id, _list_id, _params, _today),
+    do: {:error, :bad_request, "expected a JSON object"}
+
+  defp parse_duplicate_list(source, params, today) do
+    title_res =
+      case Map.fetch(params, "title") do
+        :error -> {:ok, default_duplicate_title(source.title)}
+        {:ok, nil} -> {:ok, default_duplicate_title(source.title)}
+        {:ok, s} when is_binary(s) -> {:ok, s}
+        {:ok, _} -> {:error, :bad_request, "key \"title\" must be a string or null"}
+      end
+
+    date_res =
+      case Map.fetch(params, "shoppingDate") do
+        :error ->
+          {:ok, today}
+
+        {:ok, nil} ->
+          {:ok, today}
+
+        {:ok, raw} ->
+          case Validation.parse_iso_date(raw) do
+            {:ok, d} -> {:ok, d}
+            :error -> {:error, :bad_request, "key \"shoppingDate\" must be a YYYY-MM-DD date"}
+          end
+      end
+
+    store_res =
+      case Map.fetch(params, "storeId") do
+        :error ->
+          {:ok, source.store_id}
+
+        {:ok, nil} ->
+          {:ok, source.store_id}
+
+        {:ok, raw} ->
+          case Validation.parse_uuid(raw) do
+            {:ok, uuid} -> {:ok, uuid}
+            _ -> {:error, :bad_request, "key \"storeId\" must be a UUID"}
+          end
+      end
+
+    copy_prices_res =
+      case Map.fetch(params, "copyPrices") do
+        :error -> {:ok, false}
+        {:ok, nil} -> {:ok, false}
+        {:ok, b} when is_boolean(b) -> {:ok, b}
+        {:ok, _} -> {:error, :bad_request, "key \"copyPrices\" must be a boolean"}
+      end
+
+    with {:ok, title} <- title_res,
+         {:ok, shopping_date} <- date_res,
+         {:ok, store_id} <- store_res,
+         {:ok, copy_prices} <- copy_prices_res do
+      {:ok, %{title: title, shopping_date: shopping_date, store_id: store_id, copy_prices: copy_prices}}
+    end
+  end
+
+  defp default_duplicate_title(nil), do: nil
+
+  defp default_duplicate_title(title) when is_binary(title) do
+    trimmed = String.trim(title)
+
+    cond do
+      trimmed == "" ->
+        nil
+
+      String.ends_with?(trimmed, " (copy)") ->
+        trimmed
+
+      true ->
+        suffix = " (copy)"
+        max_base = 80 - String.length(suffix)
+        String.slice(trimmed, 0, max_base) <> suffix
     end
   end
 
@@ -647,6 +1042,7 @@ defmodule PersonalFinancial.Shopping do
       end
 
       Events.broadcast(user_id, :shopping_changed)
+      Events.broadcast_shared_shopping(lst.share_token, :updated)
       if lst.status == "completed", do: Events.broadcast(user_id, :expenses_changed)
       {:ok, to_item_dto(to_product_dto(prod), saved)}
     end
@@ -699,6 +1095,7 @@ defmodule PersonalFinancial.Shopping do
         {:ok, st} = require_store(user_id, lst.store_id)
         sync_expense_if_completed(user_id, lst, st, now)
         Events.broadcast(user_id, :shopping_changed)
+        Events.broadcast_shared_shopping(lst.share_token, :updated)
         if lst.status == "completed", do: Events.broadcast(user_id, :expenses_changed)
         {:ok, to_item_dto(to_product_dto(prod), saved)}
     end
@@ -717,6 +1114,7 @@ defmodule PersonalFinancial.Shopping do
           end
 
           Events.broadcast(user_id, :shopping_changed)
+          Events.broadcast_shared_shopping(lst.share_token, :updated)
           if lst.status == "completed", do: Events.broadcast(user_id, :expenses_changed)
           :ok
       end
@@ -779,6 +1177,8 @@ defmodule PersonalFinancial.Shopping do
       itemCount: length(raw_items),
       purchasedCount: Enum.count(raw_items, & &1.purchased),
       totalAmount: JsonNumber.encode(purchased_total(raw_items)),
+      shareToken: l.share_token,
+      sharedAt: l.shared_at && DateTime.to_iso8601(l.shared_at),
       createdAt: DateTime.to_iso8601(l.created_at),
       updatedAt: DateTime.to_iso8601(l.updated_at),
       completedAt: l.completed_at && DateTime.to_iso8601(l.completed_at)
@@ -800,6 +1200,8 @@ defmodule PersonalFinancial.Shopping do
       purchasedCount: Enum.count(raw_items, & &1.purchased),
       totalAmount: JsonNumber.encode(purchased_total(raw_items)),
       items: item_dtos,
+      shareToken: l.share_token,
+      sharedAt: l.shared_at && DateTime.to_iso8601(l.shared_at),
       createdAt: DateTime.to_iso8601(l.created_at),
       updatedAt: DateTime.to_iso8601(l.updated_at),
       completedAt: l.completed_at && DateTime.to_iso8601(l.completed_at)

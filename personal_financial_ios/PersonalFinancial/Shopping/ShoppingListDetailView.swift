@@ -15,7 +15,9 @@ struct ShoppingListDetailView: View {
     @State private var showingEditList = false
     @State private var itemEditor: ItemEditorTarget?
     @State private var showingDeleteDialog = false
+    @State private var showingShareSheet = false
     @State private var isActing = false
+    @State private var duplicatedListId: String?
 
     enum ItemEditorTarget: Identifiable {
         case add
@@ -54,10 +56,23 @@ struct ShoppingListDetailView: View {
                     } label: {
                         Label("Add item", systemImage: "plus")
                     }
+                    Button {
+                        showingShareSheet = true
+                    } label: {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
                     Menu {
+                        Button("Share list", systemImage: "square.and.arrow.up") {
+                            showingShareSheet = true
+                        }
                         Button("Edit list details", systemImage: "pencil") {
                             coordinator.requireInvestorProfile(session: session) {
                                 showingEditList = true
+                            }
+                        }
+                        Button("Duplicate list", systemImage: "doc.on.doc") {
+                            coordinator.requireInvestorProfile(session: session) {
+                                Task { await duplicate() }
                             }
                         }
                         if detail?.status == .completed {
@@ -78,6 +93,15 @@ struct ShoppingListDetailView: View {
             }
         }
         .task(id: listId) { await reload() }
+        .sheet(isPresented: $showingShareSheet) {
+            if let detail {
+                ShoppingListShareSheet(
+                    model: model,
+                    listId: detail.id,
+                    listTitle: detail.displayTitle
+                )
+            }
+        }
         .sheet(isPresented: $showingEditList) {
             if let detail {
                 ShoppingListEditorSheet(model: model, editing: detail) { updated in
@@ -100,6 +124,9 @@ struct ShoppingListDetailView: View {
                     Task { await reload() }
                 }
             }
+        }
+        .navigationDestination(item: $duplicatedListId) { newId in
+            ShoppingListDetailView(model: model, listId: newId)
         }
         .confirmationDialog("Delete shopping list?", isPresented: $showingDeleteDialog, titleVisibility: .visible) {
             if detail?.expenseId != nil {
@@ -365,6 +392,18 @@ struct ShoppingListDetailView: View {
         defer { isActing = false }
         do {
             detail = try await model.reopenList(id: listId)
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func duplicate() async {
+        isActing = true
+        errorMessage = nil
+        defer { isActing = false }
+        do {
+            let created = try await model.duplicateList(id: listId)
+            duplicatedListId = created.id
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
         }

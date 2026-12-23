@@ -17,6 +17,7 @@
 		30F9418BAD9CB4BB062CFBC2 /* InvestorProfileGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A43A1251F6802834322C572 /* InvestorProfileGate.swift */; };
 		331BC6B5A68B605B55FD8BC6 /* ChangePasswordSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A6EC4B9DC65DA0620409C3 /* ChangePasswordSheet.swift */; };
 		380517FF83914B11F78EDB67 /* ValueLineChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D3D3C85CAE669BA6386F66A /* ValueLineChart.swift */; };
+		3F03795602B6A75EE51F8B49 /* SheetChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4EE861820C3AFB96E1A2A53 /* SheetChrome.swift */; };
 		406118570BC5B7BEC3013AD5 /* AssetEditorSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA77311B81C255B0216F1DCA /* AssetEditorSheets.swift */; };
 		4486CD0570C55BA54C462268 /* InvestorProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB20121386E5121771DF3D3 /* InvestorProfileView.swift */; };
 		4A388FF1F9FF495456405AF6 /* HoldingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42B5F51A34765204B18B1CB3 /* HoldingsView.swift */; };
@@ -27,7 +28,7 @@
 		60BA8D4BC3D51471B6395BFA /* PersonalFinancialKit in Frameworks */ = {isa = PBXBuildFile; productRef = 65F97AF452F7FF346B204F6A /* PersonalFinancialKit */; };
 		623CD9B27B5EE4D2171DB8D0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A723B56F48602B01D6DF55C /* Assets.xcassets */; };
 		63A7C7CB1C79B453F0888DD6 /* ScreensUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310C2D40821DA753D21FBDB8 /* ScreensUITests.swift */; };
-		6615B9F568E7BA13A72C849F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = C7D94AB1C5BA9D9C7F551A9E /* LaunchScreen.storyboard */; platformFilter = ios; };
+		6615B9F568E7BA13A72C849F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = C7D94AB1C5BA9D9C7F551A9E /* LaunchScreen.storyboard */; platformFilters = (ios, ); };
 		689A89405D353E16B77EF620 /* LegalDocumentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AEB76E02CE2A86275E3137F /* LegalDocumentSheet.swift */; };
 		6D39D16AEF55E36378DF254B /* ProductEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC633442EEFE3CD03C5D6A25 /* ProductEditorSheet.swift */; };
 		727F13420123CF7D399C370D /* StoreMapPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30D8A49F24498B8F9652695 /* StoreMapPickerView.swift */; };
@@ -61,6 +62,7 @@
 		F17012102C12990A95EC6721 /* ProfileEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 603EDC4B14C53C6B9DDA9CCB /* ProfileEditorSheet.swift */; };
 		F22E9539DBD9FD272F9E4FEE /* OverviewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AF0346D4C45596F0313B4D /* OverviewModel.swift */; };
 		F3A8DAAB2A7534E6E7A99BAD /* ShoppingListEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A13246C5ED0FAC03069C5E /* ShoppingListEditorSheet.swift */; };
+		F71FD2FF96E7070DB6CBFB3D /* SharedShoppingListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B30385E5121B255ADDD4F8 /* SharedShoppingListView.swift */; };
 		F79A36B70C5C0DD83649AB7E /* GoalEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF1A14740E9E9AABD371E5C6 /* GoalEditorSheet.swift */; };
 		F9D72C04F612D1F6EF3356FC /* EquityInsightsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14DB3B6B7C0535CEDFAEB1C9 /* EquityInsightsSheet.swift */; };
 		FAF20FBEED1B0F3F5900CAE4 /* NudgesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBB49908F9268105E2BD3A0 /* NudgesView.swift */; };
@@ -116,13 +118,14 @@
 		6A76A695BD56282AF47ED22D /* SyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncService.swift; sourceTree = "<group>"; };
 		6D3D3C85CAE669BA6386F66A /* ValueLineChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ValueLineChart.swift; sourceTree = "<group>"; };
 		77B206727935D9E006803495 /* PersonalFinancialApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalFinancialApp.swift; sourceTree = "<group>"; };
+		78B30385E5121B255ADDD4F8 /* SharedShoppingListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedShoppingListView.swift; sourceTree = "<group>"; };
 		7A43A1251F6802834322C572 /* InvestorProfileGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestorProfileGate.swift; sourceTree = "<group>"; };
 		7B354008113BD60363100095 /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
 		7D3433A6E44DA1C60B35E30A /* AssessmentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssessmentSheet.swift; sourceTree = "<group>"; };
 		8805B6C14856E185395380D7 /* AssetDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetDetailView.swift; sourceTree = "<group>"; };
 		88365B104A22D2C27B50F832 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		94CD0C2360A362C652FB7B69 /* PersonalFinancialKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PersonalFinancialKit; path = Packages/PersonalFinancialKit; sourceTree = SOURCE_ROOT; };
-		973B82F21321A6796D561B81 /* PersonalFinancial.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PersonalFinancial.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		973B82F21321A6796D561B81 /* PersonalFinancial.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PersonalFinancial.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9AEB76E02CE2A86275E3137F /* LegalDocumentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocumentSheet.swift; sourceTree = "<group>"; };
 		A91C21DCD1DB3C00EA7C85A8 /* HoldingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldingsModel.swift; sourceTree = "<group>"; };
 		A93996B2FFCEE86FBF877B67 /* ForgotPasswordSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForgotPasswordSheet.swift; sourceTree = "<group>"; };
@@ -137,9 +140,11 @@
 		CAA7C1953EC9A013CEDADA6F /* ShoppingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingModel.swift; sourceTree = "<group>"; };
 		D1D256A60A503C729E571CAD /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		D986A391C790B2C5B5CFF96D /* MainShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainShellView.swift; sourceTree = "<group>"; };
+		DC70C0EAAD5251BF04934EB4 /* PersonalFinancial.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PersonalFinancial.entitlements; sourceTree = "<group>"; };
 		DF1A14740E9E9AABD371E5C6 /* GoalEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalEditorSheet.swift; sourceTree = "<group>"; };
 		EEBDBB2C626563C513FE07B6 /* LegalDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegalDocuments.swift; sourceTree = "<group>"; };
 		F1D5C995664BFAAE691EF682 /* ShoppingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingView.swift; sourceTree = "<group>"; };
+		F4EE861820C3AFB96E1A2A53 /* SheetChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetChrome.swift; sourceTree = "<group>"; };
 		FA77311B81C255B0216F1DCA /* AssetEditorSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetEditorSheets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -224,6 +229,7 @@
 			children = (
 				AC633442EEFE3CD03C5D6A25 /* ProductEditorSheet.swift */,
 				1C933DA9D8DBC472E4764CA5 /* ProductPriceCompareView.swift */,
+				78B30385E5121B255ADDD4F8 /* SharedShoppingListView.swift */,
 				67D4BB7F189E95710B38CA85 /* ShoppingItemEditorSheet.swift */,
 				320979A416A2B2D7793911EA /* ShoppingListDetailView.swift */,
 				59A13246C5ED0FAC03069C5E /* ShoppingListEditorSheet.swift */,
@@ -279,6 +285,7 @@
 			isa = PBXGroup;
 			children = (
 				88365B104A22D2C27B50F832 /* Info.plist */,
+				DC70C0EAAD5251BF04934EB4 /* PersonalFinancial.entitlements */,
 				9D7B2E7355FF76740F1B44BB /* App */,
 				E06CEF754E9359F708F6D060 /* Auth */,
 				33A41027D48BED73444C7E59 /* Expenses */,
@@ -333,6 +340,7 @@
 				EEBDBB2C626563C513FE07B6 /* LegalDocuments.swift */,
 				9AEB76E02CE2A86275E3137F /* LegalDocumentSheet.swift */,
 				690E425233AA6B67FE5DDBA2 /* PlatformCompat.swift */,
+				F4EE861820C3AFB96E1A2A53 /* SheetChrome.swift */,
 				272D90FA8D8DC401AAF20926 /* Theme.swift */,
 				6D3D3C85CAE669BA6386F66A /* ValueLineChart.swift */,
 			);
@@ -504,6 +512,8 @@
 				4B730D9B63DEC31CD62A5DF6 /* SessionCache.swift in Sources */,
 				EDF5FC457F1F2C9D1E1EF36E /* SessionCookieVault.swift in Sources */,
 				5FBF459DC5F1D82BD441B085 /* SessionStore.swift in Sources */,
+				F71FD2FF96E7070DB6CBFB3D /* SharedShoppingListView.swift in Sources */,
+				3F03795602B6A75EE51F8B49 /* SheetChrome.swift in Sources */,
 				D75FB2BC2DC5B2C514402E88 /* ShoppingItemEditorSheet.swift in Sources */,
 				A3DA6F379408DDBD19808A76 /* ShoppingListDetailView.swift in Sources */,
 				F3A8DAAB2A7534E6E7A99BAD /* ShoppingListEditorSheet.swift in Sources */,
@@ -669,6 +679,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PersonalFinancial/PersonalFinancial.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				"ENABLE_APP_SANDBOX[sdk=macosx*]" = YES;
@@ -683,8 +694,8 @@
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PF_SERVER_URL = "https://wanaka-personal-financial-phx.fly.dev/api/\n";
-				PRODUCT_BUNDLE_IDENTIFIER = ar.com.wanaka.PersonalFinancial;
+				PF_SERVER_URL = "http://localhost:4000/api";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mtirao.PersonalFinancial;
 				PRODUCT_NAME = PersonalFinancial;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -718,6 +729,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PersonalFinancial/PersonalFinancial.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				"ENABLE_APP_SANDBOX[sdk=macosx*]" = YES;
@@ -732,8 +744,8 @@
 					"@executable_path/Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PF_SERVER_URL = "https://wanaka-personal-financial-phx.fly.dev/api";
-				PRODUCT_BUNDLE_IDENTIFIER = ar.com.wanaka.PersonalFinancial;
+				PF_SERVER_URL = "https://finance.wanaka.com.ar/api";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mtirao.PersonalFinancial;
 				PRODUCT_NAME = PersonalFinancial;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";

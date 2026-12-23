@@ -92,6 +92,8 @@ import com.mtirao.personalfinancial.ui.components.CurrencyPickerDialog
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
 import com.mtirao.personalfinancial.ui.components.SectionCard
+import com.mtirao.personalfinancial.ui.components.SheetHeader
+import com.mtirao.personalfinancial.ui.components.SheetSwitchCard
 import com.mtirao.personalfinancial.ui.theme.BrandEmerald
 import com.mtirao.personalfinancial.ui.theme.BrandSky
 import com.mtirao.personalfinancial.ui.theme.StatusOrange
@@ -721,7 +723,13 @@ fun GoalEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(if (goal == null) "Set North Star goal" else "Edit savings goal", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = Icons.Rounded.Flag,
+                title = if (goal == null) "Set North Star goal" else "Edit savings goal",
+                subtitle = "Connect preventive spending nudges to a concrete savings milestone.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+            )
             serverError?.let { ErrorBanner(message = it) }
 
             Column {
@@ -807,17 +815,12 @@ fun GoalEditorSheet(
                 FieldErrorText(errors[NudgeGoalDraft.Field.TARGET_CATEGORIES])
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Enable weekly nudge notifications", style = MaterialTheme.typography.bodyMedium)
-                Switch(
-                    checked = draft.notificationsEnabled,
-                    onCheckedChange = { draft = draft.copy(notificationsEnabled = it) },
-                )
-            }
+            SheetSwitchCard(
+                title = "Enable weekly nudge notifications",
+                subtitle = "Get notified before habitual spending spikes.",
+                checked = draft.notificationsEnabled,
+                onCheckedChange = { draft = draft.copy(notificationsEnabled = it) },
+            )
 
             BrandButton(
                 text = "Save goal",

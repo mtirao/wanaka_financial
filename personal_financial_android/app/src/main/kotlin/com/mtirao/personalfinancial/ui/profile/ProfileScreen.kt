@@ -83,6 +83,7 @@ import com.mtirao.personalfinancial.ui.components.FieldErrorText
 import com.mtirao.personalfinancial.ui.components.LegalDocumentKind
 import com.mtirao.personalfinancial.ui.components.LegalDocumentSheet
 import com.mtirao.personalfinancial.ui.components.SectionCard
+import com.mtirao.personalfinancial.ui.components.SheetHeader
 import com.mtirao.personalfinancial.ui.theme.BrandGradient
 import kotlinx.coroutines.launch
 
@@ -663,7 +664,13 @@ fun ProfileEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(if (profile == null) "Create profile" else "Edit profile", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = Icons.Rounded.Person,
+                title = if (profile == null) "Create profile" else "Edit profile",
+                subtitle = "Update your name and personal contact details.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+            )
             serverError?.let { ErrorBanner(message = it) }
 
             ProfileField("First name", draft.firstname, errors[ProfileDraft.Field.FIRSTNAME]) {

@@ -19,6 +19,7 @@ defmodule PersonalFinancialWeb.ShoppingDetailLive do
      |> assign(:current_path, "/shopping")
      |> assign(:modal, nil)
      |> assign(:editing_item, nil)
+     |> assign(:share_url, nil)
      |> assign(:modal_error, nil)
      |> assign(:gate_error, false)}
   end
@@ -187,6 +188,65 @@ defmodule PersonalFinancialWeb.ShoppingDetailLive do
     end)
   end
 
+  def handle_event("open_share", _params, socket) do
+    uid = socket.assigns.current_user.user_id
+    list_id = socket.assigns.list.id
+
+    case Shopping.share_shopping_list(uid, list_id) do
+      {:ok, share_info} ->
+        {:ok, reloaded} = load_list(socket, list_id)
+        share_url = PersonalFinancialWeb.Endpoint.url() <> "/shared/shopping/" <> share_info.shareToken
+
+        {:noreply,
+         reloaded
+         |> assign(:modal, :share)
+         |> assign(:share_url, share_url)
+         |> assign(:modal_error, nil)}
+
+      err ->
+        {:noreply, put_flash(socket, :error, format_err(err))}
+    end
+  end
+
+  def handle_event("revoke_share", _params, socket) do
+    uid = socket.assigns.current_user.user_id
+    list_id = socket.assigns.list.id
+
+    case Shopping.revoke_shopping_list_share(uid, list_id) do
+      :ok ->
+        {:ok, reloaded} = load_list(socket, list_id)
+
+        {:noreply,
+         reloaded
+         |> assign(:modal, nil)
+         |> assign(:share_url, nil)
+         |> put_flash(:info, "Shared link revoked.")}
+
+      err ->
+        {:noreply, assign(socket, :modal_error, format_err(err))}
+    end
+  end
+
+  def handle_event("duplicate_list", _params, socket) do
+    with_standing(socket, fn s ->
+      uid = s.assigns.current_user.user_id
+      list_id = s.assigns.list.id
+
+      case Shopping.duplicate_shopping_list(uid, list_id) do
+        {:ok, created} ->
+          count = created.itemCount
+          suffix = if(count == 1, do: "1 item", else: "#{count} items")
+
+          s
+          |> put_flash(:info, "Duplicated shopping list (#{suffix}).")
+          |> push_navigate(to: "/shopping/#{created.id}")
+
+        err ->
+          put_flash(s, :error, format_err(err))
+      end
+    end)
+  end
+
   def handle_event("delete_list", %{"delete_expense" => del_exp}, socket) do
     uid = socket.assigns.current_user.user_id
     list_id = socket.assigns.list.id
@@ -296,6 +356,11 @@ defmodule PersonalFinancialWeb.ShoppingDetailLive do
             ]}>
               {String.capitalize(@list.status)}
             </span>
+            <%= if @list.shareToken do %>
+              <span class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                Shared
+              </span>
+            <% end %>
           </div>
           <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {@list.store.name} · {format_date(@list.shoppingDate)} · {category_label(@list.category)}
@@ -331,6 +396,33 @@ defmodule PersonalFinancialWeb.ShoppingDetailLive do
               Reopen
             </button>
           <% end %>
+
+          <button
+            type="button"
+            phx-click="open_share"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+            <span>{if @list.shareToken, do: "Shared link", else: "Share"}</span>
+          </button>
+
+          <button
+            type="button"
+            phx-click="duplicate_list"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+              <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+            </svg>
+            <span>Duplicate</span>
+          </button>
 
           <button
             type="button"
@@ -458,74 +550,227 @@ defmodule PersonalFinancialWeb.ShoppingDetailLive do
         <% end %>
       </div>
 
+      <!-- SHARE LIST MODAL -->
+      <%= if @modal == :share do %>
+        <.modal_sheet
+          id="share-list-modal"
+          title="Share shopping list"
+          subtitle="Send this link to anyone — even without a Wanaka account."
+          icon={:share}
+          tone={:sky}
+          size={:md}
+        >
+          <%= if @modal_error do %>
+            <.modal_alert tone={:error} message={@modal_error} />
+          <% end %>
+
+          <div>
+            <label for="share_link_input" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Shareable link
+            </label>
+            <div class="mt-1.5 flex items-center gap-2">
+              <input
+                id="share_link_input"
+                type="text"
+                readonly
+                value={@share_url}
+                class="block h-11 min-w-0 flex-1 rounded-xl border border-slate-300/90 bg-slate-50 px-3.5 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              />
+              <button
+                id="copy-share-link-btn"
+                type="button"
+                phx-hook="CopyButton"
+                data-copy-text={@share_url}
+                data-copy-target="share_link_input"
+                class="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700"
+              >
+                <span data-copy-label>Copy link</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">
+            <p class="font-semibold text-slate-800 dark:text-white">What recipients can do</p>
+            <ul class="mt-1.5 space-y-1">
+              <li>• Mark items as bought or unbought and update prices</li>
+              <li>• Changes sync live while the list is open</li>
+              <li>• Opens automatically in the Wanaka iOS / Android app if installed</li>
+              <li>• Cannot add, delete, or edit list details or view your other data</li>
+            </ul>
+          </div>
+
+          <:footer>
+            <button
+              type="button"
+              phx-click="revoke_share"
+              data-confirm="Stop sharing this list? Existing links will stop working."
+              class="mr-auto rounded-xl border border-rose-200 px-3.5 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 dark:border-rose-900/60 dark:text-rose-400 dark:hover:bg-rose-950/40"
+            >
+              Stop sharing
+            </button>
+            <a
+              href={@share_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class={modal_cancel_button_class()}
+            >
+              Open link
+            </a>
+            <button type="button" phx-click="close_modal" class={modal_primary_button_class()}>
+              Done
+            </button>
+          </:footer>
+        </.modal_sheet>
+      <% end %>
+
       <!-- ADD / EDIT ITEM MODAL -->
       <%= if @modal in [:add_item, :edit_item] do %>
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-                {if @modal == :edit_item, do: "Edit item", else: "Add item"}
-              </h2>
-              <button type="button" phx-click="close_modal" class="rounded-lg px-2 py-1 text-sm text-slate-400">✕</button>
-            </div>
-            <%= if @modal_error do %>
-              <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">{@modal_error}</div>
-            <% end %>
-            <form phx-submit="save_item" class="mt-5 space-y-4">
-              <%= if @modal == :add_item do %>
-                <div>
-                  <label for="item_product" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Product</label>
-                  <select id="item_product" name="product_id" required class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white">
-                    <%= for prod <- @products do %>
-                      <option value={prod.id}>{prod.name}{if prod.brand, do: " (#{prod.brand})", else: ""}</option>
-                    <% end %>
-                  </select>
-                </div>
-              <% end %>
+        <% selected_unit = if @editing_item, do: @editing_item.unit, else: "unit" %>
+        <.modal_sheet
+          id="shopping-item-modal"
+          title={if @modal == :edit_item, do: "Edit item", else: "Add item"}
+          subtitle={
+            if @modal == :edit_item && @editing_item do
+              "Update quantity, pricing unit, or recorded price for #{@editing_item.product.name}."
+            else
+              "Pick a product, set quantity or weight, and optionally record the price you paid."
+            end
+          }
+          icon={:cart}
+          tone={:brand}
+          size={:md}
+          form_submit="save_item"
+        >
+          <%= if @modal_error do %>
+            <.modal_alert tone={:error} message={@modal_error} />
+          <% end %>
 
-              <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label for="item_qty" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Quantity</label>
-                  <input id="item_qty" name="quantity" type="number" step="any" min="0.001" required value={if @editing_item, do: num_str(@editing_item.quantity), else: "1"} class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
-                </div>
-                <div>
-                  <label for="item_unit" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Unit</label>
-                  <select id="item_unit" name="unit" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white">
-                    <%= for u <- Shopping.units() do %>
-                      <option value={u} selected={u == (if @editing_item, do: @editing_item.unit, else: "unit")}>{u}</option>
-                    <% end %>
-                  </select>
-                </div>
-              </div>
-
-              <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label for="item_up" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Unit price (opt.)</label>
-                  <input id="item_up" name="unit_price" type="number" step="any" min="0" value={if @editing_item, do: num_str(@editing_item.unitPrice), else: ""} class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
-                </div>
-                <div>
-                  <label for="item_tp" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Total price (opt.)</label>
-                  <input id="item_tp" name="total_price" type="number" step="any" min="0" value={if @editing_item, do: num_str(@editing_item.totalPrice), else: ""} class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
-                </div>
-              </div>
-
-              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                <input type="checkbox" name="purchased" value="true" checked={if @editing_item, do: @editing_item.purchased, else: false} class="rounded border-slate-300 text-brand-600" />
-                Purchased
+          <%= if @modal == :add_item do %>
+            <div>
+              <label for="item_product" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Product
               </label>
+              <select id="item_product" name="product_id" required class={modal_select_class()}>
+                <%= for prod <- @products do %>
+                  <option value={prod.id}>{prod.name}{if prod.brand, do: " (#{prod.brand})", else: ""}</option>
+                <% end %>
+              </select>
+            </div>
+          <% end %>
 
-              <div>
-                <label for="item_notes" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Notes (opt.)</label>
-                <input id="item_notes" name="notes" type="text" maxlength="200" value={if @editing_item, do: @editing_item.notes || "", else: ""} class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white" />
-              </div>
-
-              <div class="flex justify-end gap-2 pt-2">
-                <button type="button" phx-click="close_modal" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">Cancel</button>
-                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Save item</button>
-              </div>
-            </form>
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Pricing unit
+            </p>
+            <div class="mt-2 grid grid-cols-3 gap-2">
+              <%= for u <- Shopping.units() do %>
+                <label class="cursor-pointer">
+                  <input
+                    type="radio"
+                    name="unit"
+                    value={u}
+                    checked={u == selected_unit}
+                    class="peer sr-only"
+                  />
+                  <div class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-700 transition peer-checked:border-brand-500 peer-checked:bg-brand-50 peer-checked:text-brand-700 peer-checked:ring-2 peer-checked:ring-brand-500/20 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300 dark:peer-checked:bg-brand-500/15 dark:peer-checked:text-brand-300">
+                    {u}
+                  </div>
+                </label>
+              <% end %>
+            </div>
           </div>
-        </div>
+
+          <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label for="item_qty" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Quantity
+                </label>
+                <input
+                  id="item_qty"
+                  name="quantity"
+                  type="number"
+                  step="any"
+                  min="0.001"
+                  required
+                  value={if @editing_item, do: num_str(@editing_item.quantity), else: "1"}
+                  class={modal_input_class()}
+                />
+              </div>
+              <div>
+                <label for="item_up" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Unit price
+                </label>
+                <input
+                  id="item_up"
+                  name="unit_price"
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="Optional"
+                  value={if @editing_item, do: num_str(@editing_item.unitPrice), else: ""}
+                  class={modal_input_class()}
+                />
+              </div>
+              <div>
+                <label for="item_tp" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Total price
+                </label>
+                <input
+                  id="item_tp"
+                  name="total_price"
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder="Optional"
+                  value={if @editing_item, do: num_str(@editing_item.totalPrice), else: ""}
+                  class={modal_input_class()}
+                />
+              </div>
+            </div>
+          </div>
+
+          <label class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/50 dark:hover:bg-slate-800/60">
+            <div>
+              <p class="text-sm font-medium text-slate-900 dark:text-white">Mark as purchased</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Include this item in your trip subtotal right away.</p>
+            </div>
+            <input
+              type="checkbox"
+              name="purchased"
+              value="true"
+              checked={if @editing_item, do: @editing_item.purchased, else: false}
+              class="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            />
+          </label>
+
+          <div>
+            <div class="flex items-center justify-between">
+              <label for="item_notes" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Notes
+              </label>
+              <span class="text-[11px] text-slate-400">Optional</span>
+            </div>
+            <input
+              id="item_notes"
+              name="notes"
+              type="text"
+              maxlength="200"
+              placeholder="e.g. Organic, on sale, ripe"
+              value={if @editing_item, do: @editing_item.notes || "", else: ""}
+              class={modal_input_class()}
+            />
+          </div>
+
+          <:footer>
+            <button type="button" phx-click="close_modal" class={modal_cancel_button_class()}>
+              Cancel
+            </button>
+            <button type="submit" class={modal_primary_button_class()}>
+              {if @modal == :edit_item, do: "Save changes", else: "Add item"}
+            </button>
+          </:footer>
+        </.modal_sheet>
       <% end %>
     </div>
     """

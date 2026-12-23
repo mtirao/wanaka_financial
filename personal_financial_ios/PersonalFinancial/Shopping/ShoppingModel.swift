@@ -131,6 +131,20 @@ final class ShoppingModel {
         return reopened
     }
 
+    func duplicateList(id: String) async throws -> ShoppingListDetail {
+        let duplicated = try await session.run { try await $0.duplicateShoppingList(id: id) }
+        await loadAll()
+        return duplicated
+    }
+
+    func shareList(id: String) async throws -> ShoppingListShareInfo {
+        try await session.run { try await $0.shareShoppingList(id: id) }
+    }
+
+    func revokeShare(id: String) async throws {
+        try await session.run { try await $0.revokeShoppingListShare(id: id) }
+    }
+
     func addItem(listId: String, _ input: CreateShoppingItemInput) async throws -> ShoppingListItem {
         let item = try await session.run { try await $0.addShoppingItem(listId: listId, input) }
         NotificationCenter.default.post(name: .expensesDidChange, object: nil)

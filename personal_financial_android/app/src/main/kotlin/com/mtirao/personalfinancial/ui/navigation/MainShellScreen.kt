@@ -152,6 +152,9 @@ fun MainShellScreen(container: AppContainer) {
                         sessionStore = sessionStore,
                         coordinator = coordinator,
                         onBack = { detailStack.removeAt(detailStack.lastIndex) },
+                        onOpenList = { id ->
+                            detailStack[detailStack.lastIndex] = DetailRoute.ShoppingListDetail(id)
+                        },
                     )
                     is DetailRoute.ProductPrices -> ProductPriceCompareScreen(
                         product = topDetail.product,

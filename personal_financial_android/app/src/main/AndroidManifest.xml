@@ -31,6 +31,26 @@
                 <action android:name="com.mtirao.personalfinancial.ACTION_ADD_EXPENSE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- Android App Links: open https://finance.wanaka.com.ar/shared/shopping/<token> directly in app -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="finance.wanaka.com.ar"
+                    android:pathPrefix="/shared/shopping/" />
+            </intent-filter>
+            <!-- Custom URL scheme fallback: wanaka://shared/shopping/<token> -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="wanaka"
+                    android:host="shared"
+                    android:pathPrefix="/shopping/" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />

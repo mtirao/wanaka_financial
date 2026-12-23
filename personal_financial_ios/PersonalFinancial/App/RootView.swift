@@ -1,9 +1,15 @@
+import PersonalFinancialKit
 import SwiftUI
+
+private struct SharedTokenTarget: Identifiable {
+    let id: String
+}
 
 /// Login or the app, depending on the BFF session (checked at launch).
 struct RootView: View {
     @Environment(SessionStore.self) private var session
     @State private var splashHoldElapsed = false
+    @State private var sharedListTarget: SharedTokenTarget?
 
     private var showSplash: Bool {
         session.state == .checking || !splashHoldElapsed
@@ -34,6 +40,14 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.3), value: showSplash)
+        .onOpenURL { url in
+            if let token = SharedShoppingLinkParser.extractToken(from: url) {
+                sharedListTarget = SharedTokenTarget(id: token)
+            }
+        }
+        .sheet(item: $sharedListTarget) { target in
+            SharedShoppingListSheet(token: target.id)
+        }
         .task { await session.restore() }
         .task {
             if QuickActionCenter.shared.pending == nil {

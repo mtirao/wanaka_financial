@@ -138,6 +138,17 @@ struct ShoppingView: View {
                         } label: {
                             listRow(list)
                         }
+                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                            Button("Duplicate", systemImage: "doc.on.doc") {
+                                duplicateList(id: list.id)
+                            }
+                            .tint(.brand)
+                        }
+                        .contextMenu {
+                            Button("Duplicate list", systemImage: "doc.on.doc") {
+                                duplicateList(id: list.id)
+                            }
+                        }
                     }
                 }
             }
@@ -149,7 +160,31 @@ struct ShoppingView: View {
                         } label: {
                             listRow(list)
                         }
+                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                            Button("Duplicate", systemImage: "doc.on.doc") {
+                                duplicateList(id: list.id)
+                            }
+                            .tint(.brand)
+                        }
+                        .contextMenu {
+                            Button("Duplicate list", systemImage: "doc.on.doc") {
+                                duplicateList(id: list.id)
+                            }
+                        }
                     }
+                }
+            }
+        }
+    }
+
+    private func duplicateList(id: String) {
+        coordinator.requireInvestorProfile(session: session) {
+            Task {
+                do {
+                    let created = try await model.duplicateList(id: id)
+                    createdListId = created.id
+                } catch {
+                    model.loadError = (error as? APIError)?.errorDescription ?? error.localizedDescription
                 }
             }
         }

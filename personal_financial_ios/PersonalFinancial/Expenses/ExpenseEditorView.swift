@@ -26,7 +26,8 @@ struct ExpenseEditorView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 20) {
+                    headerCard
                     if let serverError { ErrorBanner(message: serverError) }
                     amountField
                     categoryGrid
@@ -39,7 +40,10 @@ struct ExpenseEditorView: View {
             .navigationTitle(editing == nil ? "Add an expense" : "Edit expense")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     if isSaving { ProgressView() } else {
                         Button(editing == nil ? "Add" : "Save", action: save).fontWeight(.semibold)
@@ -47,13 +51,13 @@ struct ExpenseEditorView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button(action: save) { Text(editing == nil ? "Add expense" : "Save changes") }
-                    .buttonStyle(BrandButtonStyle())
-                    .accessibilityIdentifier("editor.save")
-                    .disabled(isSaving)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .background(.bar)
+                SheetBottomActionBar(
+                    title: editing == nil ? "Add expense" : "Save changes",
+                    savingTitle: "Saving…",
+                    isSaving: isSaving,
+                    accessibilityId: "editor.save",
+                    action: save
+                )
             }
             .confirmationDialog("Delete this expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive, action: delete)
@@ -61,38 +65,61 @@ struct ExpenseEditorView: View {
             .sensoryFeedback(.success, trigger: saved)
             .interactiveDismissDisabled(isSaving)
         }
+        #if os(macOS)
+        .frame(minWidth: 460, idealWidth: 500, minHeight: 560, idealHeight: 640)
+        #endif
         .onAppear(perform: start)
     }
 
     // MARK: - Sections
 
+    @ViewBuilder
+    private var headerCard: some View {
+        if let editing {
+            SheetIdentityCard(
+                symbol: draft.category.symbol,
+                title: editing.description?.isEmpty == false ? editing.description! : draft.category.label,
+                subtitle: "\(CalendarDay.string(from: draft.date).mediumDate) · \(draft.category.label)"
+            ) {
+                Text(draft.currency)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.brand)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.brand.opacity(0.12), in: Capsule())
+            }
+        } else {
+            SheetIntroHeader(
+                symbol: draft.category.symbol,
+                description: "Log spending in seconds. Category and currency are remembered for your next entry."
+            )
+        }
+    }
+
     private var amountField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Amount").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Amount")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .center, spacing: 12) {
                 TextField("0.00", text: $draft.amountText)
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .textFieldStyle(.plain)
                     .keyboard(.decimal)
                     .focused($amountFocused)
                     .monospacedDigit()
                     .accessibilityLabel("Amount")
                     .accessibilityIdentifier("editor.amount")
-                Menu {
-                    Picker("Currency", selection: $draft.currency) {
-                        ForEach(supportedCurrencies, id: \.self) { Text($0).tag($0) }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(draft.currency).font(.headline)
-                        Image(systemName: "chevron.up.chevron.down").font(.caption)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Color(.secondarySystemFill), in: Capsule())
-                }
-                .accessibilityLabel("Currency, \(draft.currency)")
-                .accessibilityIdentifier("editor.currency")
+                    .onChange(of: draft.amountText) { _, _ in errors[.amount] = nil }
+                SheetCurrencyPicker(currency: $draft.currency, accessibilityId: "editor.currency")
             }
-            if let error = errors[.amount] { fieldError(error) }
+            if let error = errors[.amount] { SheetFieldErrorText(error) }
+        }
+        .padding(16)
+        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(errors[.amount] == nil ? Color.primary.opacity(0.06) : Color.red.opacity(0.65), lineWidth: 1)
         }
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -59,6 +60,7 @@ import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.CurrencyPickerDialog
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
+import com.mtirao.personalfinancial.ui.components.SheetHeader
 import com.mtirao.personalfinancial.ui.components.icon
 import com.mtirao.personalfinancial.ui.theme.BrandEmerald
 import com.mtirao.personalfinancial.ui.theme.mediumDate
@@ -96,8 +98,13 @@ fun CreateAssetSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Add ${kind.singular}", style = MaterialTheme.typography.titleLarge)
-            Text(kind.createDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SheetHeader(
+                icon = draft.category.icon(),
+                title = "Add ${kind.singular}",
+                subtitle = kind.createDescription,
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+            )
 
             serverError?.let { ErrorBanner(message = it) }
 
@@ -287,7 +294,13 @@ fun EditAssetSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Edit ${asset.kind.singular}", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = draft.category.icon(),
+                title = "Edit ${asset.kind.singular}",
+                subtitle = "Update details for ${asset.name}. Currency stays locked to ${asset.currency}.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+            )
             serverError?.let { ErrorBanner(message = it) }
 
             AssetCategoryGrid(
@@ -418,9 +431,12 @@ fun ValuationEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = if (editing == null) "Update ${asset.kind.valueNoun}" else "Edit valuation",
-                style = MaterialTheme.typography.titleLarge,
+            SheetHeader(
+                icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                title = if (editing == null) "Update ${asset.kind.valueNoun}" else "Edit valuation",
+                subtitle = "${asset.name} · ${asset.currency}",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
             )
             serverError?.let { ErrorBanner(message = it) }
 

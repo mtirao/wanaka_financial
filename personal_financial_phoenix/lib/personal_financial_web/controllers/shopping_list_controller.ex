@@ -70,6 +70,28 @@ defmodule PersonalFinancialWeb.ShoppingListController do
     end
   end
 
+  def duplicate(conn, %{"id" => raw_id} = params) do
+    with {:ok, id} <- Validation.parse_uuid(raw_id),
+         {:ok, dto} <- Shopping.duplicate_shopping_list(conn.assigns.current_user.user_id, id, Map.delete(params, "id")) do
+      conn |> put_status(201) |> json(dto)
+    end
+  end
+
+  def share(conn, %{"id" => raw_id}) do
+    with {:ok, id} <- Validation.parse_uuid(raw_id),
+         {:ok, share_info} <- Shopping.share_shopping_list(conn.assigns.current_user.user_id, id) do
+      share_url = PersonalFinancialWeb.Endpoint.url() <> "/shared/shopping/" <> share_info.shareToken
+      json(conn, Map.put(share_info, :shareUrl, share_url))
+    end
+  end
+
+  def unshare(conn, %{"id" => raw_id}) do
+    with {:ok, id} <- Validation.parse_uuid(raw_id),
+         :ok <- Shopping.revoke_shopping_list_share(conn.assigns.current_user.user_id, id) do
+      send_resp(conn, 204, "")
+    end
+  end
+
   defp parse_status(nil), do: {:ok, nil}
   defp parse_status(""), do: {:ok, nil}
   defp parse_status(s) when s in ["open", "completed"], do: {:ok, s}

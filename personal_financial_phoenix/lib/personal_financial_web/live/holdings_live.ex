@@ -485,196 +485,197 @@ defmodule PersonalFinancialWeb.HoldingsLive do
       <% end %>
 
       <%= if @show_modal do %>
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-semibold text-slate-900 dark:text-white">Add {@singular}</h2>
-              <button
-                type="button"
-                phx-click="close_modal"
-                class="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+        <.modal_sheet
+          id="add-holding-modal"
+          title={"Add #{@singular}"}
+          subtitle={
+            if @kind == "asset" do
+              "Track an asset and its valuation history in your net worth."
+            else
+              "Record a liability as a positive balance owed to keep net worth accurate."
+            end
+          }
+          icon={:wallet}
+          tone={if @kind == "asset", do: :brand, else: :amber}
+          size={:lg}
+          form_id="add-holding-form"
+          form_submit="save_holding"
+          form_change="form_changed"
+        >
+          <%= if @modal_error do %>
+            <.modal_alert tone={:error} message={@modal_error} />
+          <% end %>
+
+          <%= if @quote_error do %>
+            <.modal_alert tone={:warning} message={@quote_error} />
+          <% end %>
+
+          <%= if @quote_info do %>
+            <.modal_alert tone={:success} message={@quote_info} />
+          <% end %>
+
+          <div>
+            <label for="holding_name" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              {if @kind == "asset" and @form_category == "equity", do: "Ticker / stock name", else: "Name"}
+            </label>
+            <input
+              id="holding_name"
+              name="name"
+              type="text"
+              required
+              maxlength="80"
+              value={@form_name}
+              placeholder={
+                cond do
+                  @kind == "asset" and @form_category == "equity" -> "e.g. AAPL, MSFT, VOO, BBVA.MC"
+                  @kind == "asset" -> "e.g. Checking account, Emergency cash"
+                  true -> "e.g. Home mortgage, Auto loan"
+                end
+              }
+              class={modal_input_class()}
+            />
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label for="holding_category" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Category
+              </label>
+              <select
+                id="holding_category"
+                name="category"
+                phx-change="category_changed"
+                class={modal_select_class()}
               >
-                ✕
-              </button>
+                <%= for cat <- @categories do %>
+                  <option value={cat} selected={cat == @form_category}>{category_label(cat)}</option>
+                <% end %>
+              </select>
             </div>
 
-            <%= if @modal_error do %>
-              <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-                {@modal_error}
-              </div>
-            <% end %>
+            <div>
+              <label for="holding_currency" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Currency
+              </label>
+              <select id="holding_currency" name="currency" class={modal_select_class()}>
+                <%= for curr <- supported_currencies() do %>
+                  <option value={curr} selected={curr == @base_currency}>{curr}</option>
+                <% end %>
+              </select>
+            </div>
+          </div>
 
-            <%= if @quote_error do %>
-              <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-                {@quote_error}
-              </div>
-            <% end %>
-
-            <%= if @quote_info do %>
-              <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
-                {@quote_info}
-              </div>
-            <% end %>
-
-            <form id="add-holding-form" phx-change="form_changed" phx-submit="save_holding" class="mt-5 space-y-4">
-              <div>
-                <label for="holding_name" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  {if @kind == "asset" and @form_category == "equity", do: "Ticker / stock name", else: "Name"}
+          <%= if @form_category == "equity" do %>
+            <div>
+              <div class="flex items-center justify-between">
+                <label for="holding_quantity" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Shares / units
                 </label>
+                <span class="text-[11px] text-slate-400">Optional</span>
+              </div>
+              <input
+                id="holding_quantity"
+                name="quantity"
+                type="number"
+                step="any"
+                min="0"
+                value={@form_quantity}
+                placeholder="e.g. 12.5"
+                class={modal_input_class()}
+              />
+              <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Set shares with a ticker name to track total position and enable automatic daily market-close valuations.
+              </p>
+            </div>
+          <% end %>
+
+          <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div>
+                <div class="flex h-6 items-center justify-between gap-2">
+                  <label for="holding_value" class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    {cond do
+                      @kind != "asset" -> "Amount owed"
+                      @form_category == "equity" and String.trim(@form_quantity) != "" -> "Price per share"
+                      true -> "Current value"
+                    end}
+                  </label>
+                  <%= if @kind == "asset" and @form_category == "equity" do %>
+                    <button
+                      type="button"
+                      phx-click="fetch_quote"
+                      disabled={@quote_loading}
+                      class="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-500/15 dark:text-brand-300"
+                    >
+                      <%= if @quote_loading do %>
+                        <svg class="size-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                        </svg>
+                        <span>Fetching…</span>
+                      <% else %>
+                        <span>Fetch Yahoo price</span>
+                      <% end %>
+                    </button>
+                  <% end %>
+                </div>
                 <input
-                  id="holding_name"
-                  name="name"
-                  type="text"
+                  id="holding_value"
+                  name="value"
+                  type="number"
+                  step="0.01"
+                  min="0"
                   required
-                  maxlength="80"
-                  value={@form_name}
-                  placeholder={
-                    cond do
-                      @kind == "asset" and @form_category == "equity" -> "e.g. AAPL, MSFT, VOO, BBVA.MC"
-                      @kind == "asset" -> "e.g. Checking account, Emergency cash"
-                      true -> "e.g. Home mortgage, Auto loan"
-                    end
-                  }
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  value={@form_value}
+                  placeholder="0.00"
+                  class={modal_input_class()}
                 />
               </div>
 
-              <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label for="holding_category" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Category</label>
-                  <select
-                    id="holding_category"
-                    name="category"
-                    phx-change="category_changed"
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  >
-                    <%= for cat <- @categories do %>
-                      <option value={cat} selected={cat == @form_category}>{category_label(cat)}</option>
-                    <% end %>
-                  </select>
-                </div>
-
-                <div>
-                  <label for="holding_currency" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Currency</label>
-                  <select
-                    id="holding_currency"
-                    name="currency"
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  >
-                    <%= for curr <- supported_currencies() do %>
-                      <option value={curr} selected={curr == @base_currency}>{curr}</option>
-                    <% end %>
-                  </select>
-                </div>
-              </div>
-
-              <%= if @form_category == "equity" do %>
-                <div>
-                  <label for="holding_quantity" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    Shares / units <span class="text-xs font-normal text-slate-400">(optional)</span>
-                  </label>
-                  <input
-                    id="holding_quantity"
-                    name="quantity"
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={@form_quantity}
-                    placeholder="e.g. 12.5"
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                  <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Set shares with a ticker name to track total position and enable automatic daily market-close valuations.
-                  </p>
-                </div>
-              <% end %>
-
-              <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <div class="flex items-center justify-between gap-2">
-                    <label for="holding_value" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                      {cond do
-                        @kind != "asset" -> "Amount owed"
-                        @form_category == "equity" and String.trim(@form_quantity) != "" -> "Price per share"
-                        true -> "Current value"
-                      end}
-                    </label>
-                    <%= if @kind == "asset" and @form_category == "equity" do %>
-                      <button
-                        type="button"
-                        phx-click="fetch_quote"
-                        disabled={@quote_loading}
-                        class="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-500/15 dark:text-brand-300"
-                      >
-                        <%= if @quote_loading do %>
-                          <svg class="size-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-                          </svg>
-                          <span>Fetching…</span>
-                        <% else %>
-                          <span>Fetch Yahoo price</span>
-                        <% end %>
-                      </button>
-                    <% end %>
-                  </div>
-                  <input
-                    id="holding_value"
-                    name="value"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    required
-                    value={@form_value}
-                    placeholder="0.00"
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label for="holding_valued_at" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Date</label>
-                  <input
-                    id="holding_valued_at"
-                    name="valued_at"
-                    type="date"
-                    required
-                    value={Date.to_iso8601(Date.utc_today())}
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-              </div>
-
               <div>
-                <label for="holding_notes" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Notes <span class="text-xs font-normal text-slate-400">(optional)</span>
-                </label>
-                <textarea
-                  id="holding_notes"
-                  name="notes"
-                  rows="2"
-                  maxlength="500"
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                ></textarea>
+                <div class="flex h-6 items-center justify-between">
+                  <label for="holding_valued_at" class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Valuation date
+                  </label>
+                </div>
+                <input
+                  id="holding_valued_at"
+                  name="valued_at"
+                  type="date"
+                  required
+                  value={Date.to_iso8601(Date.utc_today())}
+                  class={modal_input_class()}
+                />
               </div>
-
-              <div class="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  phx-click="close_modal"
-                  class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-                >
-                  Save {@singular}
-                </button>
-              </div>
-            </form>
+            </div>
           </div>
-        </div>
+
+          <div>
+            <div class="flex items-center justify-between">
+              <label for="holding_notes" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Notes
+              </label>
+              <span class="text-[11px] text-slate-400">Optional</span>
+            </div>
+            <textarea
+              id="holding_notes"
+              name="notes"
+              rows="2"
+              maxlength="500"
+              placeholder="Account details, broker, or terms"
+              class={modal_textarea_class()}
+            ></textarea>
+          </div>
+
+          <:footer>
+            <button type="button" phx-click="close_modal" class={modal_cancel_button_class()}>
+              Cancel
+            </button>
+            <button type="submit" class={modal_primary_button_class()}>
+              Save {@singular}
+            </button>
+          </:footer>
+        </.modal_sheet>
       <% end %>
     </div>
     """

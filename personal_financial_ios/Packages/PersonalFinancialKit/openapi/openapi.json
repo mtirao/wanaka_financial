@@ -5888,6 +5888,53 @@
         ],
         "summary": "Every valuation of every item the user owns, newest first"
       }
+    },
+    "/shopping-lists/{id}/duplicate": {
+      "post": {
+        "operationId": "duplicateShoppingList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "`id` not found"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error response (any 4xx/5xx status)"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingListDetailDTO"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Duplicate a shopping list and its items into a new open list"
+      }
     }
   },
   "servers": [

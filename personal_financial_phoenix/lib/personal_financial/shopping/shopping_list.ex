@@ -14,6 +14,8 @@ defmodule PersonalFinancial.Shopping.ShoppingList do
     field :status, :string, default: "open"
     field :expense_id, :binary_id
     field :notes, :string
+    field :share_token, :string
+    field :shared_at, :utc_datetime_usec
     field :created_at, :utc_datetime_usec
     field :updated_at, :utc_datetime_usec
     field :completed_at, :utc_datetime_usec

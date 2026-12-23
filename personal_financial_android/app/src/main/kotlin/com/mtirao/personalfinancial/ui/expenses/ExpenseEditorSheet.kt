@@ -70,7 +70,9 @@ import com.mtirao.personalfinancial.data.AppPreferences
 import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.CurrencyPickerDialog
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
+import com.mtirao.personalfinancial.ui.components.ExpenseCategoryGrid
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
+import com.mtirao.personalfinancial.ui.components.SheetHeader
 import com.mtirao.personalfinancial.ui.components.icon
 import com.mtirao.personalfinancial.ui.theme.BrandEmerald
 import com.mtirao.personalfinancial.ui.theme.mediumDate
@@ -171,22 +173,22 @@ fun ExpenseEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (editing == null) "New expense" else "Edit expense",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                if (onDelete != null) {
-                    TextButton(onClick = { confirmDelete = true }, enabled = !isSaving) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                        Text(" Delete", color = MaterialTheme.colorScheme.error)
+            SheetHeader(
+                icon = draft.category.icon(),
+                title = if (editing == null) "New expense" else "Edit expense",
+                subtitle = "Log spending by category to track monthly trends and preventive nudges.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+                trailingAction = if (onDelete != null) {
+                    {
+                        TextButton(onClick = { confirmDelete = true }, enabled = !isSaving) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        }
                     }
-                }
-            }
+                } else {
+                    null
+                },
+            )
 
             serverError?.let { ErrorBanner(message = it) }
 
@@ -228,52 +230,11 @@ fun ExpenseEditorSheet(
                 FieldErrorText(fieldErrors[ExpenseDraft.Field.AMOUNT])
             }
 
-            // 4-column category grid (one tap per category)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Category", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                val rows = ExpenseCategory.entries.chunked(4)
-                rows.forEach { rowCats ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rowCats.forEach { cat ->
-                            val selected = draft.category == cat
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(64.dp)
-                                    .clickable { draft = draft.copy(category = cat) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) BrandEmerald.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surfaceVariant,
-                                border = if (selected) BorderStroke(1.5.dp, BrandEmerald) else null,
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = cat.icon(),
-                                        contentDescription = null,
-                                        tint = if (selected) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        text = cat.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) BrandEmerald else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            ExpenseCategoryGrid(
+                selected = draft.category,
+                onSelect = { draft = draft.copy(category = it) },
+                label = "Category",
+            )
 
             // Date & optional time
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

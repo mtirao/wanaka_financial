@@ -242,3 +242,99 @@ object ShoppingPricing {
         return "${df.format(quantity)} ${unit.shortLabel}"
     }
 }
+
+// MARK: - Guest-Accessible Shared Shopping Lists
+
+data class ShoppingListShareInfo(
+    val shareToken: String,
+    val shareUrl: String,
+    val sharedAt: String,
+)
+
+data class SharedShoppingStore(
+    val name: String,
+    val address: String?,
+    val latitude: Double?,
+    val longitude: Double?,
+)
+
+data class SharedShoppingProduct(
+    val name: String,
+    val brand: String?,
+    val presentation: String?,
+    val defaultUnit: PricingUnit,
+) {
+    val subtitle: String?
+        get() {
+            val parts = listOfNotNull(
+                brand?.trim()?.ifEmpty { null },
+                presentation?.trim()?.ifEmpty { null },
+            )
+            return if (parts.isEmpty()) null else parts.joinToString(" · ")
+        }
+}
+
+data class SharedShoppingItem(
+    val id: String,
+    val product: SharedShoppingProduct,
+    val unit: PricingUnit,
+    val quantity: BigDecimal,
+    val unitPrice: BigDecimal?,
+    val totalPrice: BigDecimal?,
+    val purchased: Boolean,
+    val notes: String?,
+    val position: Int,
+) {
+    val effectiveTotal: BigDecimal?
+        get() = totalPrice ?: unitPrice?.let { ShoppingPricing.totalPrice(quantity, it) }
+}
+
+data class SharedShoppingList(
+    val shareToken: String,
+    val title: String?,
+    val store: SharedShoppingStore,
+    val shoppingDate: String,
+    val currency: String,
+    val category: ExpenseCategory,
+    val status: ShoppingListStatus,
+    val notes: String?,
+    val itemCount: Int,
+    val purchasedCount: Int,
+    val totalAmount: BigDecimal,
+    val items: List<SharedShoppingItem>,
+    val sharedAt: String?,
+) {
+    val displayTitle: String
+        get() = if (!title.isNullOrEmpty()) "${store.name} — $title" else store.name
+}
+
+/**
+ * Extracts a shared shopping list token from either an App Link
+ * (`https://finance.wanaka.com.ar/shared/shopping/<token>`) or the custom
+ * URL scheme (`wanaka://shared/shopping/<token>`).
+ */
+object SharedShoppingLinkParser {
+    private val tokenRegex = Regex("^[A-Za-z0-9_-]{16,64}$")
+
+    fun extractToken(rawUrl: String?): String? {
+        if (rawUrl.isNullOrBlank()) return null
+        val uri = runCatching { java.net.URI(rawUrl.trim()) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val segments = (uri.path ?: "").split('/').filter { it.isNotEmpty() }
+
+        val candidate = when (scheme) {
+            "wanaka" -> when {
+                uri.host?.lowercase() == "shared" && segments.size == 2 && segments[0] == "shopping" -> segments[1]
+                segments.size == 3 && segments[0] == "shared" && segments[1] == "shopping" -> segments[2]
+                else -> null
+            }
+            "https", "http" -> when {
+                segments.size == 3 && segments[0] == "shared" && segments[1] == "shopping" -> segments[2]
+                else -> null
+            }
+            else -> null
+        }
+
+        return candidate?.takeIf { tokenRegex.matches(it) }
+    }
+}

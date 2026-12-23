@@ -17,6 +17,9 @@ class QuickActionCenter {
     private val _pending = MutableStateFlow<QuickAction?>(null)
     val pending: StateFlow<QuickAction?> = _pending.asStateFlow()
 
+    private val _sharedShoppingToken = MutableStateFlow<String?>(null)
+    val sharedShoppingToken: StateFlow<String?> = _sharedShoppingToken.asStateFlow()
+
     fun trigger(action: QuickAction) {
         _pending.value = action
     }
@@ -27,6 +30,14 @@ class QuickActionCenter {
             return true
         }
         return false
+    }
+
+    fun openSharedShopping(token: String) {
+        _sharedShoppingToken.value = token
+    }
+
+    fun clearSharedShopping() {
+        _sharedShoppingToken.value = null
     }
 
     companion object {

@@ -1814,6 +1814,39 @@
         "tags": []
       }
     },
+    "/api/shared/shopping-lists/{token}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "operationId": "getSharedShoppingList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "View a shared shopping list without authentication",
+        "tags": []
+      }
+    },
     "/api/expenses/{id}": {
       "delete": {
         "callbacks": {},
@@ -1966,6 +1999,43 @@
           }
         ],
         "summary": "Replace an expense",
+        "tags": []
+      }
+    },
+    "/api/shopping-lists/{id}/duplicate": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "operationId": "duplicateShoppingList",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Duplicate a shopping list and its items into a new open list",
         "tags": []
       }
     },
@@ -2475,6 +2545,71 @@
           }
         ],
         "summary": "Reopen a completed shopping list",
+        "tags": []
+      }
+    },
+    "/api/shopping-lists/{id}/share": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "operationId": "revokeShoppingListShare",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Revoke the public guest share link for a shopping list",
+        "tags": []
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "operationId": "shareShoppingList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Enable or retrieve a public guest share link for a shopping list",
         "tags": []
       }
     },
@@ -3401,6 +3536,49 @@
           }
         ],
         "summary": "Create a shopping list with optional initial items",
+        "tags": []
+      }
+    },
+    "/api/shared/shopping-lists/{token}/items/{itemId}": {
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "operationId": "patchSharedShoppingItem",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Mark a shared shopping list item purchased and/or update its price",
         "tags": []
       }
     },

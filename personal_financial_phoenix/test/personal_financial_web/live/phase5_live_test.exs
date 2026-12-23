@@ -104,6 +104,58 @@ defmodule PersonalFinancialWeb.Phase5LiveTest do
       assert [%{description: desc}] = Expenses.list_expenses(user.id)
       assert desc =~ "Trader Joe's"
 
+      # Duplicate completed list from ShoppingDetailLive -> redirects to new open copy with unpurchased item
+      {:error, {:live_redirect, %{to: dup_path}}} =
+        detail_view |> element("button[phx-click='duplicate_list']") |> render_click()
+
+      assert String.starts_with?(dup_path, "/shopping/")
+      assert dup_path != list_path
+
+      {:ok, dup_view, dup_html} = live(authed, dup_path)
+      assert dup_html =~ "Weekly run (copy)"
+      assert dup_html =~ "Open"
+      assert dup_html =~ "Organic Milk"
+
+      # Owner shares the open duplicated list -> public unauthenticated guest LiveView works
+      share_html = dup_view |> element("button[phx-click='open_share']") |> render_click()
+      assert share_html =~ "Share shopping list"
+      [_, share_token] = Regex.run(~r|/shared/shopping/([A-Za-z0-9_-]+)|, share_html)
+
+      {:ok, guest_view, guest_html} = live(build_conn(), "/shared/shopping/#{share_token}")
+      assert guest_html =~ "Weekly run (copy)"
+      assert guest_html =~ "Organic Milk"
+      assert guest_html =~ "wanaka://shared/shopping/#{share_token}"
+      refute guest_html =~ "+ Add item"
+      refute guest_html =~ "Delete"
+
+      # Guest marks item bought and updates price
+      [dup_list] = Shopping.list_shopping_lists(user.id) |> Enum.filter(&(&1.title == "Weekly run (copy)"))
+      {:ok, dup_detail} = Shopping.get_shopping_list(user.id, dup_list.id)
+      [dup_item] = dup_detail.items
+
+      guest_view |> element("button[phx-click='open_price_modal'][phx-value-id='#{dup_item.id}']") |> render_click()
+
+      after_price =
+        guest_view
+        |> form("form[phx-submit='save_price']", %{"unit_price" => "5.25", "purchased" => "true"})
+        |> render_submit()
+
+      assert after_price =~ "$10.50"
+      assert after_price =~ "1 of 1 items bought"
+
+      # Owner revokes sharing -> guest link is no longer valid
+      dup_view |> element("button[phx-click='revoke_share']") |> render_click()
+      {:ok, _revoked_view, revoked_html} = live(build_conn(), "/shared/shopping/#{share_token}")
+      assert revoked_html =~ "Link unavailable"
+
+      # Duplicate directly from ShoppingLive list card too
+      {:ok, shop_lists_view, _} = live(authed, "/shopping")
+
+      {:error, {:live_redirect, %{to: dup_path2}}} =
+        shop_lists_view |> element("button[phx-click='duplicate_list'][phx-value-id='#{hd(Shopping.list_shopping_lists(user.id)).id}']") |> render_click()
+
+      assert String.starts_with?(dup_path2, "/shopping/")
+
       # Back on /shopping products tab -> compare prices shows Trader Joe's as Cheapest
       {:ok, shop_view2, _} = live(authed, "/shopping?tab=products")
       cmp_html = shop_view2 |> element("button[phx-click='compare_prices'][phx-value-id='#{prod.id}']") |> render_click()

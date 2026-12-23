@@ -17,49 +17,84 @@ struct GoalEditorSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    if let existingGoal {
+                        SheetIdentityCard(
+                            symbol: "target",
+                            title: draft.goalName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? existingGoal.goalName
+                                : draft.goalName,
+                            subtitle: "North Star savings goal · \(draft.currency)"
+                        )
+                    } else {
+                        SheetIntroHeader(
+                            symbol: "target",
+                            description: "Connect preventive spending nudges to a concrete savings milestone you care about."
+                        )
+                    }
+
                     if let serverError { ErrorBanner(message: serverError) }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack{
-                            Text("Savings goal").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Cancel") { dismiss() }
-                        }
-                        TextField("e.g. Trip to Japan, Emergency fund", text: $draft.goalName)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 46)
-                            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        if let e = errors[.goalName] { fieldError(e) }
+                    SheetField("Savings goal", error: errors[.goalName]) {
+                        TextField("", text: $draft.goalName, prompt: Text("e.g. Trip to Japan, Emergency fund"))
+                            .textFieldStyle(.plain)
                     }
+                    .onChange(of: draft.goalName) { _, _ in errors[.goalName] = nil }
 
-                    
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Target amount").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                        HStack(alignment: .center, spacing: 12) {
-                            TextField("3000", text: $draft.targetText)
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Target amount")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            HStack(alignment: .center, spacing: 12) {
+                                TextField("3000", text: $draft.targetText)
+                                    .font(.system(size: 32, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .textFieldStyle(.plain)
+                                    .keyboard(.decimal)
+                                    .onChange(of: draft.targetText) { _, _ in errors[.targetAmount] = nil }
+
+                                SheetCurrencyPicker(currency: $draft.currency)
+                            }
+                            if let e = errors[.targetAmount] { SheetFieldErrorText(e) }
+                        }
+
+                        Divider()
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Current progress")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("Optional")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            TextField("0", text: $draft.currentText)
+                                .font(.title3.weight(.semibold))
+                                .monospacedDigit()
+                                .textFieldStyle(.plain)
                                 .keyboard(.decimal)
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 46)
-                                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            Picker("Currency", selection: $draft.currency) {
-                                ForEach(supportedCurrencies, id: \.self) { Text($0).tag($0) }
-                            }.labelsHidden()
+                                .onChange(of: draft.currentText) { _, _ in errors[.currentAmount] = nil }
+                            if let e = errors[.currentAmount] { SheetFieldErrorText(e) }
                         }
-                        if let e = errors[.targetAmount] { fieldError(e) }
                     }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Current progress").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                        TextField("0", text: $draft.currentText)
-                            .keyboard(.decimal)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 46)
-                            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        if let e = errors[.currentAmount] { fieldError(e) }
+                    .padding(16)
+                    .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(
+                                errors[.targetAmount] != nil || errors[.currentAmount] != nil
+                                    ? Color.red.opacity(0.65)
+                                    : Color.primary.opacity(0.06),
+                                lineWidth: 1
+                            )
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Monitored impulsive categories").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        Text("Monitored impulsive categories")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
                         Text("Essential expenses stay excluded unless selected here.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -72,6 +107,7 @@ struct GoalEditorSheet: View {
                                     } else {
                                         draft.targetCategories.insert(category)
                                     }
+                                    errors[.targetCategories] = nil
                                 } label: {
                                     VStack(spacing: 5) {
                                         Image(systemName: category.symbol).font(.system(size: 18))
@@ -94,25 +130,54 @@ struct GoalEditorSheet: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        if let e = errors[.targetCategories] { fieldError(e) }
+                        if let e = errors[.targetCategories] { SheetFieldErrorText(e) }
                     }
 
-                    Toggle("Arm weekly preventive alerts", isOn: $draft.notificationsEnabled)
-                        .tint(.brand)
+                    Toggle(isOn: $draft.notificationsEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Arm weekly preventive alerts")
+                                .font(.subheadline.weight(.medium))
+                            Text("Get notified before habitual spending spikes.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(.brand)
+                    .padding(14)
+                    .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .padding(20)
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(existingGoal == nil ? "Set savings goal" : "Goal & nudge settings")
             .inlineNavigationTitle()
-            .safeAreaInset(edge: .bottom) {
-                Button(action: save) { Text(existingGoal == nil ? "Save goal" : "Save changes") }
-                    .buttonStyle(BrandButtonStyle())
-                    .disabled(model.isSavingGoal)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .background(.bar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(model.isSavingGoal)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if model.isSavingGoal {
+                        ProgressView()
+                    } else {
+                        Button("Save", action: save)
+                            .fontWeight(.semibold)
+                    }
+                }
             }
+            .safeAreaInset(edge: .bottom) {
+                SheetBottomActionBar(
+                    title: existingGoal == nil ? "Save goal" : "Save changes",
+                    savingTitle: "Saving…",
+                    isSaving: model.isSavingGoal,
+                    action: save
+                )
+            }
+            .interactiveDismissDisabled(model.isSavingGoal)
         }
+        #if os(macOS)
+        .frame(minWidth: 460, idealWidth: 500, minHeight: 560, idealHeight: 640)
+        #endif
         .onAppear {
             if let existingGoal {
                 draft = NudgeGoalDraft(goal: existingGoal)
@@ -137,9 +202,5 @@ struct GoalEditorSheet: View {
                 }
             }
         }
-    }
-
-    private func fieldError(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.red)
     }
 }

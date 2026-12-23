@@ -92,12 +92,29 @@ import com.mtirao.personalfinancial.core.model.ResolveNudgeInput
 import com.mtirao.personalfinancial.core.model.RiskCluster
 import com.mtirao.personalfinancial.core.model.RiskTier
 import com.mtirao.personalfinancial.core.model.RiskTolerance
+import com.mtirao.personalfinancial.core.model.SharedShoppingItem
+import com.mtirao.personalfinancial.core.model.SharedShoppingList
+import com.mtirao.personalfinancial.core.model.SharedShoppingProduct
+import com.mtirao.personalfinancial.core.model.SharedShoppingStore
 import com.mtirao.personalfinancial.core.model.ShoppingListDetail
 import com.mtirao.personalfinancial.core.model.ShoppingListItem
+import com.mtirao.personalfinancial.core.model.ShoppingListShareInfo
 import com.mtirao.personalfinancial.core.model.ShoppingListStatus
 import com.mtirao.personalfinancial.core.model.ShoppingListSummary
 import com.mtirao.personalfinancial.core.model.Store
 import com.mtirao.personalfinancial.core.model.StoreInput
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.math.BigDecimal
 import com.mtirao.personalfinancial.core.model.StorePriceSummary
 import com.mtirao.personalfinancial.core.model.UpdateAssetInput
 import com.mtirao.personalfinancial.core.model.UpdateShoppingItemInput
@@ -483,6 +500,9 @@ class BffApi(val client: WanakaApiClient) : ExpenseSyncApi {
     suspend fun reopenShoppingList(id: String): ShoppingListDetail =
         client.call { it.reopenShoppingList(id = id) }.toDomain()
 
+    suspend fun duplicateShoppingList(id: String): ShoppingListDetail =
+        client.call { it.duplicateShoppingList(id = id) }.toDomain()
+
     suspend fun addShoppingItem(listId: String, input: CreateShoppingItemInput): ShoppingListItem =
         client.call { it.createShoppingItem(id = listId, createShoppingItemRequest = input.toDto()) }.toDomain()
 
@@ -497,6 +517,107 @@ class BffApi(val client: WanakaApiClient) : ExpenseSyncApi {
 
     suspend fun deleteShoppingItem(listId: String, itemId: String) {
         client.callNoContent { it.deleteShoppingItem(id = listId, itemId = itemId) }
+    }
+
+    // MARK: Shared Shopping Lists (owner share management & public guest access)
+
+    suspend fun shareShoppingList(id: String): ShoppingListShareInfo {
+        val raw = client.rawRequest("POST", "shopping-lists/$id/share")
+        val obj = parseJsonObject(raw)
+        return ShoppingListShareInfo(
+            shareToken = obj["shareToken"]?.jsonPrimitive?.contentOrNull ?: throw ApiError.DECODING,
+            shareUrl = obj["shareUrl"]?.jsonPrimitive?.contentOrNull ?: throw ApiError.DECODING,
+            sharedAt = obj["sharedAt"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        )
+    }
+
+    suspend fun revokeShoppingListShare(id: String) {
+        client.rawRequest("DELETE", "shopping-lists/$id/share")
+    }
+
+    suspend fun sharedShoppingList(token: String): SharedShoppingList {
+        val raw = client.rawRequest("GET", "shared/shopping-lists/$token")
+        return parseSharedShoppingList(parseJsonObject(raw))
+    }
+
+    suspend fun updateSharedShoppingItem(
+        token: String,
+        itemId: String,
+        purchased: Boolean? = null,
+        unitPrice: BigDecimal? = null,
+        includeUnitPrice: Boolean = false,
+        totalPrice: BigDecimal? = null,
+        includeTotalPrice: Boolean = false,
+    ): SharedShoppingItem {
+        val body = buildJsonObject {
+            if (purchased != null) put("purchased", JsonPrimitive(purchased))
+            if (includeUnitPrice) {
+                put("unitPrice", unitPrice?.let { JsonPrimitive(it.toDouble()) } ?: JsonNull)
+            }
+            if (includeTotalPrice) {
+                put("totalPrice", totalPrice?.let { JsonPrimitive(it.toDouble()) } ?: JsonNull)
+            }
+        }.toString()
+        val raw = client.rawRequest("PATCH", "shared/shopping-lists/$token/items/$itemId", body)
+        return parseSharedShoppingItem(parseJsonObject(raw))
+    }
+
+    private fun parseJsonObject(raw: String): JsonObject =
+        runCatching { client.json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: throw ApiError.DECODING
+
+    private fun parseDecimal(obj: JsonObject, key: String): BigDecimal? {
+        val prim = obj[key] as? JsonPrimitive ?: return null
+        if (prim is JsonNull) return null
+        return runCatching { BigDecimal(prim.content) }.getOrNull()
+    }
+
+    private fun parseSharedShoppingItem(obj: JsonObject): SharedShoppingItem {
+        val prodObj = obj["product"]?.jsonObject ?: throw ApiError.DECODING
+        val defaultUnitRaw = prodObj["defaultUnit"]?.jsonPrimitive?.contentOrNull ?: "unit"
+        val unitRaw = obj["unit"]?.jsonPrimitive?.contentOrNull ?: "unit"
+        return SharedShoppingItem(
+            id = obj["id"]?.jsonPrimitive?.contentOrNull ?: throw ApiError.DECODING,
+            product = SharedShoppingProduct(
+                name = prodObj["name"]?.jsonPrimitive?.contentOrNull ?: throw ApiError.DECODING,
+                brand = prodObj["brand"]?.jsonPrimitive?.contentOrNull,
+                presentation = prodObj["presentation"]?.jsonPrimitive?.contentOrNull,
+                defaultUnit = PricingUnit.fromRawValue(defaultUnitRaw),
+            ),
+            unit = PricingUnit.fromRawValue(unitRaw),
+            quantity = parseDecimal(obj, "quantity") ?: BigDecimal.ONE,
+            unitPrice = parseDecimal(obj, "unitPrice"),
+            totalPrice = parseDecimal(obj, "totalPrice"),
+            purchased = obj["purchased"]?.jsonPrimitive?.booleanOrNull ?: false,
+            notes = obj["notes"]?.jsonPrimitive?.contentOrNull,
+            position = obj["position"]?.jsonPrimitive?.intOrNull ?: 0,
+        )
+    }
+
+    private fun parseSharedShoppingList(obj: JsonObject): SharedShoppingList {
+        val storeObj = obj["store"]?.jsonObject ?: throw ApiError.DECODING
+        val items = obj["items"]?.jsonArray?.map { parseSharedShoppingItem(it.jsonObject) } ?: emptyList()
+        val statusRaw = obj["status"]?.jsonPrimitive?.contentOrNull ?: "open"
+        val catRaw = obj["category"]?.jsonPrimitive?.contentOrNull ?: "groceries"
+        return SharedShoppingList(
+            shareToken = obj["shareToken"]?.jsonPrimitive?.contentOrNull ?: throw ApiError.DECODING,
+            title = obj["title"]?.jsonPrimitive?.contentOrNull,
+            store = SharedShoppingStore(
+                name = storeObj["name"]?.jsonPrimitive?.contentOrNull ?: throw ApiError.DECODING,
+                address = storeObj["address"]?.jsonPrimitive?.contentOrNull,
+                latitude = storeObj["latitude"]?.jsonPrimitive?.doubleOrNull,
+                longitude = storeObj["longitude"]?.jsonPrimitive?.doubleOrNull,
+            ),
+            shoppingDate = obj["shoppingDate"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            currency = obj["currency"]?.jsonPrimitive?.contentOrNull ?: "USD",
+            category = ExpenseCategory.fromRawValue(catRaw) ?: ExpenseCategory.GROCERIES,
+            status = if (statusRaw == "completed") ShoppingListStatus.COMPLETED else ShoppingListStatus.OPEN,
+            notes = obj["notes"]?.jsonPrimitive?.contentOrNull,
+            itemCount = obj["itemCount"]?.jsonPrimitive?.intOrNull ?: items.size,
+            purchasedCount = obj["purchasedCount"]?.jsonPrimitive?.intOrNull ?: items.count { it.purchased },
+            totalAmount = parseDecimal(obj, "totalAmount") ?: BigDecimal.ZERO,
+            items = items,
+            sharedAt = obj["sharedAt"]?.jsonPrimitive?.contentOrNull,
+        )
     }
 }
 

@@ -51,10 +51,7 @@ struct ProductEditorSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack {
-                        headerCard
-                        Button("Cancel") { dismiss() }
-                    }
+                    headerCard
 
                     if let errorMessage {
                         ErrorBanner(message: errorMessage)
@@ -95,6 +92,22 @@ struct ProductEditorSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(editing == nil ? "New Product" : "Edit Product")
             .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button(editing == nil ? "Add" : "Save") {
+                            Task { await save() }
+                        }
+                        .fontWeight(.semibold)
+                    }
+                }
+            }
             .safeAreaInset(edge: .bottom) {
                 ShoppingSheetBottomActionBar(
                     title: editing == nil ? "Add product" : "Save changes",

@@ -22,6 +22,14 @@ defmodule PersonalFinancialWeb.Router do
     plug PersonalFinancialWeb.Plugs.InvestorProfileGate
   end
 
+  # Universal Links (iOS/macOS) & App Links (Android)
+  scope "/.well-known", PersonalFinancialWeb do
+    pipe_through :api
+
+    get "/apple-app-site-association", WellKnownController, :apple_app_site_association
+    get "/assetlinks.json", WellKnownController, :assetlinks
+  end
+
   # Browser auth form posts (sets/clears the shared HttpOnly wanaka_session cookie)
   scope "/session", PersonalFinancialWeb do
     pipe_through :browser
@@ -40,6 +48,7 @@ defmodule PersonalFinancialWeb.Router do
       live "/", HomeLive, :index
       live "/privacy", LegalLive, :privacy
       live "/terms", LegalLive, :terms
+      live "/shared/shopping/:token", SharedShoppingLive, :show
     end
 
     live_session :guest,
@@ -82,6 +91,10 @@ defmodule PersonalFinancialWeb.Router do
     post "/auth/forgot-password", AuthController, :forgot_password
     post "/auth/reset-password", AuthController, :reset_password
     post "/auth/logout", AuthController, :logout
+
+    # Public guest-accessible shared shopping list endpoints
+    get "/shared/shopping-lists/:token", SharedShoppingController, :show
+    patch "/shared/shopping-lists/:token/items/:item_id", SharedShoppingController, :patch_item
   end
 
   # Authenticated, ungated API routes
@@ -138,6 +151,8 @@ defmodule PersonalFinancialWeb.Router do
 
     get "/shopping-lists", ShoppingListController, :index
     get "/shopping-lists/:id", ShoppingListController, :show
+    post "/shopping-lists/:id/share", ShoppingListController, :share
+    delete "/shopping-lists/:id/share", ShoppingListController, :unshare
     delete "/shopping-lists/:id", ShoppingListController, :delete
     delete "/shopping-lists/:shopping_list_id/items/:item_id", ShoppingItemController, :delete
 
@@ -182,6 +197,7 @@ defmodule PersonalFinancialWeb.Router do
     patch "/shopping-lists/:id", ShoppingListController, :patch
     post "/shopping-lists/:id/complete", ShoppingListController, :complete
     post "/shopping-lists/:id/reopen", ShoppingListController, :reopen
+    post "/shopping-lists/:id/duplicate", ShoppingListController, :duplicate
 
     post "/shopping-lists/:shopping_list_id/items", ShoppingItemController, :create
     put "/shopping-lists/:shopping_list_id/items/:item_id", ShoppingItemController, :update

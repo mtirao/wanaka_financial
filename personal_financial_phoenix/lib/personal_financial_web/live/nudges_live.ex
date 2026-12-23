@@ -395,106 +395,130 @@ defmodule PersonalFinancialWeb.NudgesLive do
 
       <!-- Goal Setup Modal -->
       <%= if @show_goal_modal do %>
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-semibold text-slate-900 dark:text-white">North Star Savings Goal</h2>
-              <button type="button" phx-click="close_goal_modal" class="rounded-lg px-2 py-1 text-sm text-slate-400">✕</button>
-            </div>
-            <%= if @modal_error do %>
-              <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">{@modal_error}</div>
-            <% end %>
+        <.modal_sheet
+          id="nudge-goal-modal"
+          title="North Star Savings Goal"
+          subtitle="Connect impulsive spending reminders to something meaningful you are saving for."
+          icon={:target}
+          tone={:emerald}
+          size={:lg}
+          on_close="close_goal_modal"
+          form_submit="save_goal"
+        >
+          <%= if @modal_error do %>
+            <.modal_alert tone={:error} message={@modal_error} />
+          <% end %>
 
-            <form phx-submit="save_goal" class="mt-5 space-y-4">
-              <div>
-                <label for="goal_name" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Goal name</label>
-                <input
-                  id="goal_name"
-                  name="goal_name"
-                  type="text"
-                  required
-                  maxlength="80"
-                  placeholder="e.g. Tokyo trip, Emergency fund"
-                  value={if @dashboard.goal, do: @dashboard.goal.goalName, else: ""}
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                />
-              </div>
-
-              <div class="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <label for="goal_target" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Target</label>
-                  <input
-                    id="goal_target"
-                    name="target_amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    value={if @dashboard.goal, do: num_str(@dashboard.goal.targetAmount), else: ""}
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label for="goal_current" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Current saved</label>
-                  <input
-                    id="goal_current"
-                    name="current_amount"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={if @dashboard.goal, do: num_str(@dashboard.goal.currentAmount), else: "0.00"}
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label for="goal_currency" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Currency</label>
-                  <select id="goal_currency" name="currency" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white">
-                    <%= for curr <- supported_currencies() do %>
-                      <option value={curr} selected={curr == (if @dashboard.goal, do: @dashboard.goal.currency, else: @base_currency)}>{curr}</option>
-                    <% end %>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <p class="text-sm font-medium text-slate-700 dark:text-slate-300">Monitored categories</p>
-                <div class="mt-2 flex flex-wrap gap-2">
-                  <%= for cat <- Expenses.categories() do %>
-                    <% active? = cat in @goal_categories %>
-                    <button
-                      type="button"
-                      phx-click="toggle_goal_category"
-                      phx-value-category={cat}
-                      class={[
-                        "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                        active? && "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300",
-                        !active? && "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-400"
-                      ]}
-                    >
-                      {category_emoji(cat)} {category_label(cat)}
-                    </button>
-                  <% end %>
-                </div>
-              </div>
-
-              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  name="notifications_enabled"
-                  value="true"
-                  checked={if @dashboard.goal, do: @dashboard.goal.notificationsEnabled, else: true}
-                  class="rounded border-slate-300 text-brand-600"
-                />
-                Enable preventive nudge reminders
-              </label>
-
-              <div class="flex justify-end gap-2 pt-2">
-                <button type="button" phx-click="close_goal_modal" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">Cancel</button>
-                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">Save goal</button>
-              </div>
-            </form>
+          <div>
+            <label for="goal_name" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Goal name
+            </label>
+            <input
+              id="goal_name"
+              name="goal_name"
+              type="text"
+              required
+              maxlength="80"
+              placeholder="e.g. Tokyo trip, Emergency fund"
+              value={if @dashboard.goal, do: @dashboard.goal.goalName, else: ""}
+              class={modal_input_class()}
+            />
           </div>
-        </div>
+
+          <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label for="goal_target" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Target
+                </label>
+                <input
+                  id="goal_target"
+                  name="target_amount"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  placeholder="3000"
+                  value={if @dashboard.goal, do: num_str(@dashboard.goal.targetAmount), else: ""}
+                  class={modal_input_class()}
+                />
+              </div>
+              <div>
+                <label for="goal_current" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Current saved
+                </label>
+                <input
+                  id="goal_current"
+                  name="current_amount"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={if @dashboard.goal, do: num_str(@dashboard.goal.currentAmount), else: "0.00"}
+                  class={modal_input_class()}
+                />
+              </div>
+              <div>
+                <label for="goal_currency" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Currency
+                </label>
+                <select id="goal_currency" name="currency" class={modal_select_class()}>
+                  <%= for curr <- supported_currencies() do %>
+                    <option value={curr} selected={curr == (if @dashboard.goal, do: @dashboard.goal.currency, else: @base_currency)}>{curr}</option>
+                  <% end %>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Monitored categories
+            </p>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Essential expenses stay excluded unless selected here.
+            </p>
+            <div class="mt-2.5 flex flex-wrap gap-2">
+              <%= for cat <- Expenses.categories() do %>
+                <% active? = cat in @goal_categories %>
+                <button
+                  type="button"
+                  phx-click="toggle_goal_category"
+                  phx-value-category={cat}
+                  class={[
+                    "rounded-full border px-3 py-1.5 text-xs font-medium transition",
+                    active? && "border-brand-500 bg-brand-50 text-brand-700 ring-2 ring-brand-500/15 dark:bg-brand-500/15 dark:text-brand-300",
+                    !active? && "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950/50 dark:text-slate-400 dark:hover:bg-slate-800"
+                  ]}
+                >
+                  {category_emoji(cat)} {category_label(cat)}
+                </button>
+              <% end %>
+            </div>
+          </div>
+
+          <label class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/50 dark:hover:bg-slate-800/60">
+            <div>
+              <p class="text-sm font-medium text-slate-900 dark:text-white">Preventive nudge reminders</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Arm weekly nudges before habitual spending spikes.</p>
+            </div>
+            <input
+              type="checkbox"
+              name="notifications_enabled"
+              value="true"
+              checked={if @dashboard.goal, do: @dashboard.goal.notificationsEnabled, else: true}
+              class="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            />
+          </label>
+
+          <:footer>
+            <button type="button" phx-click="close_goal_modal" class={modal_cancel_button_class()}>
+              Cancel
+            </button>
+            <button type="submit" class={modal_primary_button_class()}>
+              Save goal
+            </button>
+          </:footer>
+        </.modal_sheet>
       <% end %>
     </div>
     """

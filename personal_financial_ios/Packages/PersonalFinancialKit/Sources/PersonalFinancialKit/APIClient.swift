@@ -53,6 +53,7 @@ public struct APIError: Error, LocalizedError, Equatable, Sendable {
 /// `HTTPCookieStorage` — the app never sees or stores a token.
 public final class APIClient: Sendable {
     public let baseURL: URL
+    public let session: URLSession
     public let api: WanakaAPI.Client
 
     /// Shared cookie storage (the default configuration's) and a 135-second request timeout
@@ -66,11 +67,44 @@ public final class APIClient: Sendable {
     /// - Parameter baseURL: the API root, e.g. `http://localhost:4000/api`.
     public init(baseURL: URL, session: URLSession = APIClient.defaultSession) {
         self.baseURL = baseURL
+        self.session = session
         api = WanakaAPI.Client(
             serverURL: baseURL,
             transport: URLSessionTransport(configuration: .init(session: session)),
             middlewares: [ErrorEnvelopeMiddleware()]
         )
+    }
+
+    /// Executes a direct JSON HTTP request relative to `baseURL` with the same
+    /// cookie storage and `APIError` normalization as generated client calls.
+    public func requestData(
+        method: String,
+        path: String,
+        body: Data? = nil
+    ) async throws -> Data {
+        let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let url = baseURL.appendingPathComponent(trimmed)
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            req.httpBody = body
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        do {
+            let (data, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse else { throw APIError.network }
+            guard (200..<300).contains(http.statusCode) else {
+                throw APIClient.error(status: http.statusCode, body: data)
+            }
+            return data
+        } catch let error as APIError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw APIError.network
+        }
     }
 
     /// Runs generated-client calls; every failure comes out as an `APIError`:

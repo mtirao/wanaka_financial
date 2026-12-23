@@ -361,6 +361,19 @@ defmodule PersonalFinancialWeb.ApiSpec do
       "/api/shopping-lists/{id}/reopen" => %PathItem{
         post: op("reopenShoppingList", "Reopen a completed shopping list", auth, ok_json())
       },
+      "/api/shopping-lists/{id}/duplicate" => %PathItem{
+        post: op("duplicateShoppingList", "Duplicate a shopping list and its items into a new open list", auth, created_json())
+      },
+      "/api/shopping-lists/{id}/share" => %PathItem{
+        post: op("shareShoppingList", "Enable or retrieve a public guest share link for a shopping list", auth, ok_json()),
+        delete: op("revokeShoppingListShare", "Revoke the public guest share link for a shopping list", auth, no_content())
+      },
+      "/api/shared/shopping-lists/{token}" => %PathItem{
+        get: op("getSharedShoppingList", "View a shared shopping list without authentication", [], ok_json())
+      },
+      "/api/shared/shopping-lists/{token}/items/{itemId}" => %PathItem{
+        patch: op("patchSharedShoppingItem", "Mark a shared shopping list item purchased and/or update its price", [], ok_json(), json_body())
+      },
       "/api/shopping-lists/{id}/items" => %PathItem{
         post: op("createShoppingItem", "Add an item to a shopping list", auth, created_json(), json_body())
       },

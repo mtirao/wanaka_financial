@@ -8,6 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +33,7 @@ import com.mtirao.personalfinancial.core.network.ApiError
 import com.mtirao.personalfinancial.data.SessionStore
 import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
+import com.mtirao.personalfinancial.ui.components.SheetHeader
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,11 +61,12 @@ fun ChangePasswordSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Change password", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Changing your password immediately signs out all active sessions across your devices.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SheetHeader(
+                icon = Icons.Rounded.Key,
+                title = "Change password",
+                subtitle = "Changing your password immediately signs out all active sessions across your devices.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
             )
 
             error?.let { ErrorBanner(message = it) }
@@ -165,15 +170,13 @@ fun DeleteAccountSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                "Delete account permanently",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Text(
-                "This permanently erases your account, profile, assets, debts, valuations, expenses, shopping lists, behavioral nudges, investor profile, and active sessions. This cannot be undone.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SheetHeader(
+                icon = Icons.Rounded.DeleteForever,
+                title = "Delete account",
+                subtitle = "Permanently erases your account and all financial data. This cannot be undone.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isDeleting,
+                accentColor = MaterialTheme.colorScheme.error,
             )
 
             error?.let { ErrorBanner(message = it) }

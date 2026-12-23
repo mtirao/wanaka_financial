@@ -389,6 +389,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /valuations`.
     /// - Remark: Generated from `#/paths//valuations/get(listAllValuations)`.
     func listAllValuations(_ input: Operations.ListAllValuations.Input) async throws -> Operations.ListAllValuations.Output
+    /// Duplicate a shopping list and its items into a new open list
+    ///
+    /// - Remark: HTTP `POST /shopping-lists/{id}/duplicate`.
+    /// - Remark: Generated from `#/paths//shopping-lists/{id}/duplicate/post(duplicateShoppingList)`.
+    func duplicateShoppingList(_ input: Operations.DuplicateShoppingList.Input) async throws -> Operations.DuplicateShoppingList.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -1336,6 +1341,19 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//valuations/get(listAllValuations)`.
     public func listAllValuations(headers: Operations.ListAllValuations.Input.Headers = .init()) async throws -> Operations.ListAllValuations.Output {
         try await listAllValuations(Operations.ListAllValuations.Input(headers: headers))
+    }
+    /// Duplicate a shopping list and its items into a new open list
+    ///
+    /// - Remark: HTTP `POST /shopping-lists/{id}/duplicate`.
+    /// - Remark: Generated from `#/paths//shopping-lists/{id}/duplicate/post(duplicateShoppingList)`.
+    public func duplicateShoppingList(
+        path: Operations.DuplicateShoppingList.Input.Path,
+        headers: Operations.DuplicateShoppingList.Input.Headers = .init()
+    ) async throws -> Operations.DuplicateShoppingList.Output {
+        try await duplicateShoppingList(Operations.DuplicateShoppingList.Input(
+            path: path,
+            headers: headers
+        ))
     }
 }
 

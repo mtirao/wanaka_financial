@@ -343,6 +343,118 @@ public struct ShoppingListDetail: Codable, Identifiable, Equatable, Hashable, Se
     }
 }
 
+// MARK: - Guest-Accessible Shared Shopping Lists
+
+public struct ShoppingListShareInfo: Codable, Equatable, Hashable, Sendable {
+    public let shareToken: String
+    public let shareUrl: String
+    public let sharedAt: String
+
+    public init(shareToken: String, shareUrl: String, sharedAt: String) {
+        self.shareToken = shareToken
+        self.shareUrl = shareUrl
+        self.sharedAt = sharedAt
+    }
+}
+
+public struct SharedShoppingStore: Codable, Equatable, Hashable, Sendable {
+    public let name: String
+    public let address: String?
+    public let latitude: Double?
+    public let longitude: Double?
+}
+
+public struct SharedShoppingProduct: Codable, Equatable, Hashable, Sendable {
+    public let name: String
+    public let brand: String?
+    public let presentation: String?
+    public let defaultUnit: PricingUnit
+
+    public var subtitle: String? {
+        let parts = [brand, presentation].compactMap { s -> String? in
+            guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+            return t
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+public struct SharedShoppingItem: Codable, Identifiable, Equatable, Hashable, Sendable {
+    public let id: String
+    public let product: SharedShoppingProduct
+    public let unit: PricingUnit
+    public let quantity: Decimal
+    public var unitPrice: Decimal?
+    public var totalPrice: Decimal?
+    public var purchased: Bool
+    public let notes: String?
+    public let position: Int
+
+    public var effectiveTotal: Decimal? {
+        if let totalPrice { return totalPrice }
+        if let unitPrice { return ShoppingPricing.totalPrice(quantity: quantity, unitPrice: unitPrice) }
+        return nil
+    }
+}
+
+public struct SharedShoppingList: Codable, Equatable, Hashable, Sendable {
+    public let shareToken: String
+    public let title: String?
+    public let store: SharedShoppingStore
+    public let shoppingDate: String
+    public let currency: String
+    public let category: ExpenseCategory
+    public let status: ShoppingListStatus
+    public let notes: String?
+    public let itemCount: Int
+    public let purchasedCount: Int
+    public let totalAmount: Decimal
+    public let items: [SharedShoppingItem]
+    public let sharedAt: String?
+
+    public var displayTitle: String {
+        if let title, !title.isEmpty { return "\(store.name) — \(title)" }
+        return store.name
+    }
+}
+
+/// Extracts a shared shopping list token from either a Universal Link
+/// (`https://finance.wanaka.com.ar/shared/shopping/<token>`) or the custom
+/// app URL scheme (`wanaka://shared/shopping/<token>`).
+public enum SharedShoppingLinkParser {
+    public static func extractToken(from url: URL) -> String? {
+        let scheme = url.scheme?.lowercased()
+        let pathParts = url.pathComponents.filter { $0 != "/" && !$0.isEmpty }
+
+        let candidate: String?
+        if scheme == "wanaka" {
+            // wanaka://shared/shopping/<token> -> host = "shared", path = ["shopping", "<token>"]
+            if url.host?.lowercased() == "shared", pathParts.count == 2, pathParts[0] == "shopping" {
+                candidate = pathParts[1]
+            } else if pathParts.count == 3, pathParts[0] == "shared", pathParts[1] == "shopping" {
+                candidate = pathParts[2]
+            } else {
+                candidate = nil
+            }
+        } else if scheme == "https" || scheme == "http" {
+            if pathParts.count == 3, pathParts[0] == "shared", pathParts[1] == "shopping" {
+                candidate = pathParts[2]
+            } else {
+                candidate = nil
+            }
+        } else {
+            candidate = nil
+        }
+
+        guard let token = candidate,
+              token.count >= 16, token.count <= 64,
+              token.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else {
+            return nil
+        }
+        return token
+    }
+}
+
 public struct CreateShoppingListInput: Equatable, Sendable {
     public var storeId: String
     public var title: String?

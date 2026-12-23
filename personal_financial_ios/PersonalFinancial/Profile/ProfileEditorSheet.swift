@@ -27,82 +27,162 @@ struct ProfileEditorSheet: View {
         return supportedGenders
     }
 
+    private var liveFullName: String {
+        let joined = [draft.firstname, draft.lastname]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return joined.isEmpty ? "Your Profile" : joined
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                if mode == .create {
-                    Section {
-                        Text("Add your name and contact details. Only your name is required.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if mode == .create {
+                        SheetIntroHeader(
+                            symbol: "person.crop.circle.badge.plus",
+                            description: "Add your name and contact details. Only your first and last name are required."
+                        )
+                    } else {
+                        SheetIdentityCard(
+                            symbol: "person.crop.circle.fill",
+                            title: liveFullName,
+                            subtitle: draft.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                ? "Personal details & contact info"
+                                : draft.email
+                        )
                     }
-                }
 
-                if let serverError {
-                    Section {
+                    if let serverError {
                         ErrorBanner(message: serverError)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
+                    }
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Name")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+
+                        SheetField("First name", error: errors[.firstname]) {
+                            TextField("", text: $draft.firstname, prompt: Text("First name"))
+                                .textFieldStyle(.plain)
+                                .textContentType(.givenName)
+                        }
+                        .onChange(of: draft.firstname) { _, _ in errors[.firstname] = nil }
+
+                        SheetField("Last name", error: errors[.lastname]) {
+                            TextField("", text: $draft.lastname, prompt: Text("Last name"))
+                                .textFieldStyle(.plain)
+                                .textContentType(.familyName)
+                        }
+                        .onChange(of: draft.lastname) { _, _ in errors[.lastname] = nil }
+                    }
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Contact")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+
+                        SheetField("Email", trailing: "Optional", error: errors[.email]) {
+                            TextField("", text: $draft.email, prompt: Text("you@example.com"))
+                                .textFieldStyle(.plain)
+                                .keyboard(.email)
+                                .noAutocapitalization()
+                                .autocorrectionDisabled()
+                                .textContentType(.emailAddress)
+                        }
+                        .onChange(of: draft.email) { _, _ in errors[.email] = nil }
+
+                        SheetField("Mobile", trailing: "Optional", error: errors[.cellphone]) {
+                            TextField("", text: $draft.cellphone, prompt: Text("+1 555 0100"))
+                                .textFieldStyle(.plain)
+                                .textContentType(.telephoneNumber)
+                        }
+                        .onChange(of: draft.cellphone) { _, _ in errors[.cellphone] = nil }
+
+                        SheetField("Phone", trailing: "Optional", error: errors[.phone]) {
+                            TextField("", text: $draft.phone, prompt: Text("Home or work phone"))
+                                .textFieldStyle(.plain)
+                                .textContentType(.telephoneNumber)
+                        }
+                        .onChange(of: draft.phone) { _, _ in errors[.phone] = nil }
+                    }
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Details")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+
+                        SheetField("Gender", trailing: "Optional") {
+                            Menu {
+                                Picker("Gender", selection: $draft.gender) {
+                                    Text("Not set").tag("")
+                                    ForEach(genderOptions, id: \.self) { Text($0).tag($0) }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(draft.gender.isEmpty ? "Not set" : draft.gender)
+                                        .foregroundStyle(draft.gender.isEmpty ? .secondary : .primary)
+                                    Spacer()
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        SheetField("Address", trailing: "Optional", error: errors[.address]) {
+                            TextField("", text: $draft.address, prompt: Text("Street address"))
+                                .textFieldStyle(.plain)
+                                .textContentType(.fullStreetAddress)
+                        }
+                        .onChange(of: draft.address) { _, _ in errors[.address] = nil }
+
+                        SheetField("City", trailing: "Optional", error: errors[.city]) {
+                            TextField("", text: $draft.city, prompt: Text("City"))
+                                .textFieldStyle(.plain)
+                                .textContentType(.addressCity)
+                        }
+                        .onChange(of: draft.city) { _, _ in errors[.city] = nil }
                     }
                 }
-
-                Section("Name") {
-                    validatedField("First name", text: $draft.firstname, error: errors[.firstname])
-                        .textContentType(.givenName)
-                    validatedField("Last name", text: $draft.lastname, error: errors[.lastname])
-                        .textContentType(.familyName)
-                }
-
-                Section("Contact") {
-                    validatedField("Email", text: $draft.email, prompt: "you@example.com", error: errors[.email])
-                        .keyboard(.email)
-                        .noAutocapitalization()
-                        .autocorrectionDisabled()
-                        .textContentType(.emailAddress)
-                    validatedField("Mobile", text: $draft.cellphone, prompt: "+1 555 0100", error: errors[.cellphone])
-                        .textContentType(.telephoneNumber)
-                    validatedField("Phone", text: $draft.phone, error: errors[.phone])
-                        .textContentType(.telephoneNumber)
-                }
-
-                Section("Details") {
-                    Picker("Gender", selection: $draft.gender) {
-                        Text("Not set").tag("")
-                        ForEach(genderOptions, id: \.self) { Text($0).tag($0) }
-                    }
-                    validatedField("Address", text: $draft.address, error: errors[.address])
-                        .textContentType(.fullStreetAddress)
-                    validatedField("City", text: $draft.city, error: errors[.city])
-                        .textContentType(.addressCity)
-                }
+                .padding(20)
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(mode == .create ? "Create your profile" : "Edit profile")
             .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "Saving…" : (mode == .create ? "Create profile" : "Save changes")) {
-                        save()
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button(mode == .create ? "Create" : "Save", action: save)
+                            .fontWeight(.semibold)
                     }
-                    .disabled(isSaving)
-                    .fontWeight(.semibold)
                 }
             }
-        }
-    }
-
-    private func validatedField(
-        _ title: String,
-        text: Binding<String>,
-        prompt: String? = nil,
-        error: String?
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            TextField(title, text: text, prompt: prompt.map(Text.init))
-            if let error {
-                Text(error).font(.caption.weight(.medium)).foregroundStyle(.red)
+            .safeAreaInset(edge: .bottom) {
+                SheetBottomActionBar(
+                    title: mode == .create ? "Create profile" : "Save changes",
+                    savingTitle: "Saving…",
+                    isSaving: isSaving,
+                    action: save
+                )
             }
+            .interactiveDismissDisabled(isSaving)
         }
+        #if os(macOS)
+        .frame(minWidth: 460, idealWidth: 500, minHeight: 540, idealHeight: 620)
+        #endif
     }
 
     private func save() {

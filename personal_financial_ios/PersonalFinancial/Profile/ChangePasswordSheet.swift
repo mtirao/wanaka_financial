@@ -15,31 +15,35 @@ struct ChangePasswordSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Changing your password will immediately sign out all active sessions across your devices.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    SheetIntroHeader(
+                        symbol: "key.fill",
+                        description: "Changing your password will immediately sign out all active sessions across your devices."
+                    )
 
                     if let error {
                         ErrorBanner(message: error)
                     }
 
                     VStack(spacing: 16) {
-                        field("Current password") {
+                        SheetField("Current password") {
                             SecureField("Current password", text: $currentPassword)
+                                .textFieldStyle(.plain)
                                 .textContentType(.password)
                                 .noAutocapitalization()
                                 .autocorrectionDisabled()
                         }
 
-                        field("New password") {
+                        SheetField("New password") {
                             SecureField("At least 8 characters", text: $newPassword)
+                                .textFieldStyle(.plain)
                                 .textContentType(.newPassword)
                                 .noAutocapitalization()
                                 .autocorrectionDisabled()
                         }
 
-                        field("Confirm new password") {
+                        SheetField("Confirm new password") {
                             SecureField("Repeat new password", text: $confirmPassword)
+                                .textFieldStyle(.plain)
                                 .textContentType(.newPassword)
                                 .noAutocapitalization()
                                 .autocorrectionDisabled()
@@ -58,36 +62,18 @@ struct ChangePasswordSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 0) {
-                    Divider()
-                    Button(action: submit) {
-                        if isSaving {
-                            HStack(spacing: 8) { ProgressView().tint(.white); Text("Updating…") }
-                        } else {
-                            Text("Update password")
-                        }
-                    }
-                    .buttonStyle(BrandButtonStyle())
-                    .disabled(isSaving)
-                    .padding(16)
-                }
-                .background(.bar)
+                SheetBottomActionBar(
+                    title: "Update password",
+                    savingTitle: "Updating…",
+                    isSaving: isSaving,
+                    action: submit
+                )
             }
             .interactiveDismissDisabled(isSaving)
         }
         #if os(macOS)
         .frame(minWidth: 460, idealWidth: 480, minHeight: 460, idealHeight: 500)
         #endif
-    }
-
-    private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.subheadline.weight(.medium))
-            content()
-                .padding(.horizontal, 14)
-                .frame(minHeight: 46)
-                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
     }
 
     private func submit() {

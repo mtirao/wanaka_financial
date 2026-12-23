@@ -566,132 +566,141 @@ defmodule PersonalFinancialWeb.ExpensesLive do
 
       <!-- Add / Edit Expense Modal -->
       <%= if @modal in [:add, :edit] do %>
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
-          <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div class="flex items-center justify-between">
-              <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-                {if @modal == :add, do: "Add expense", else: "Edit expense"}
-              </h2>
-              <button type="button" phx-click="close_modal" class="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
-                ✕
-              </button>
-            </div>
+        <.modal_sheet
+          id="expense-modal"
+          title={if @modal == :add, do: "Add expense", else: "Edit expense"}
+          subtitle="Record spending by category to track monthly trends and preventive nudges."
+          icon={:receipt}
+          tone={:brand}
+          size={:lg}
+          form_submit="save_expense"
+        >
+          <%= if @modal_error do %>
+            <.modal_alert tone={:error} message={@modal_error} />
+          <% end %>
 
-            <%= if @modal_error do %>
-              <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-                {@modal_error}
-              </div>
-            <% end %>
-
-            <div class="mt-4">
-              <p class="text-sm font-medium text-slate-700 dark:text-slate-300">Category</p>
-              <div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                <%= for cat <- Expenses.categories() do %>
-                  <button
-                    type="button"
-                    phx-click="pick_category"
-                    phx-value-category={cat}
-                    class={[
-                      "flex flex-col items-center rounded-xl border px-2 py-2 text-xs font-medium transition-colors",
-                      @selected_category == cat &&
-                        "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300",
-                      @selected_category != cat &&
-                        "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
-                    ]}
-                  >
-                    <span class="text-base">{category_emoji(cat)}</span>
-                    <span class="mt-1 truncate">{category_label(cat)}</span>
-                  </button>
-                <% end %>
-              </div>
-            </div>
-
-            <form phx-submit="save_expense" class="mt-5 space-y-4">
-              <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label for="exp_amount" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Amount</label>
-                  <input
-                    id="exp_amount"
-                    name="amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    value={if @editing_expense, do: :erlang.float_to_binary(@editing_expense.amount_float, decimals: 2), else: ""}
-                    placeholder="0.00"
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label for="exp_currency" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Currency</label>
-                  <select
-                    id="exp_currency"
-                    name="currency"
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  >
-                    <%= for curr <- supported_currencies() do %>
-                      <option value={curr} selected={curr == (if @editing_expense, do: @editing_expense.currency, else: @base_currency)}>
-                        {curr}
-                      </option>
-                    <% end %>
-                  </select>
-                </div>
-              </div>
-
-              <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label for="exp_date" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Date</label>
-                  <input
-                    id="exp_date"
-                    name="date"
-                    type="date"
-                    required
-                    value={if @editing_expense, do: @editing_expense.date, else: default_modal_date(@month, @current_ym)}
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label for="exp_time" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    Time <span class="text-xs font-normal text-slate-400">(optional)</span>
-                  </label>
-                  <input
-                    id="exp_time"
-                    name="spent_time"
-                    type="time"
-                    value={if @editing_expense, do: @editing_expense.spentTime || "", else: ""}
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                  />
-                </div>
-              </div>
-
+          <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">
               <div>
-                <label for="exp_description" class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Description <span class="text-xs font-normal text-slate-400">(optional)</span>
-                </label>
+                <div class="flex h-5 items-center justify-between">
+                  <label for="exp_amount" class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Amount
+                  </label>
+                </div>
                 <input
-                  id="exp_description"
-                  name="description"
-                  type="text"
-                  maxlength="120"
-                  value={if @editing_expense, do: @editing_expense.description || "", else: ""}
-                  placeholder="e.g. Trader Joe's groceries"
-                  class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  id="exp_amount"
+                  name="amount"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={if @editing_expense, do: :erlang.float_to_binary(@editing_expense.amount_float, decimals: 2), else: ""}
+                  placeholder="0.00"
+                  class={modal_input_class() <> " text-base font-semibold tabular-nums"}
                 />
               </div>
 
-              <div class="flex justify-end gap-2 pt-2">
-                <button type="button" phx-click="close_modal" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200">
-                  Cancel
-                </button>
-                <button type="submit" class="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-                  {if @modal == :add, do: "Save expense", else: "Update expense"}
-                </button>
+              <div>
+                <div class="flex h-5 items-center justify-between">
+                  <label for="exp_currency" class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Currency
+                  </label>
+                </div>
+                <select id="exp_currency" name="currency" class={modal_select_class()}>
+                  <%= for curr <- supported_currencies() do %>
+                    <option value={curr} selected={curr == (if @editing_expense, do: @editing_expense.currency, else: @base_currency)}>
+                      {curr}
+                    </option>
+                  <% end %>
+                </select>
               </div>
-            </form>
+            </div>
           </div>
-        </div>
+
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Category</p>
+            <div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+              <%= for cat <- Expenses.categories() do %>
+                <button
+                  type="button"
+                  phx-click="pick_category"
+                  phx-value-category={cat}
+                  class={[
+                    "flex flex-col items-center rounded-xl border px-2 py-2.5 text-xs font-medium transition",
+                    @selected_category == cat &&
+                      "border-brand-500 bg-brand-50 text-brand-700 ring-2 ring-brand-500/20 dark:bg-brand-500/15 dark:text-brand-300",
+                    @selected_category != cat &&
+                      "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ]}
+                >
+                  <span class="text-base leading-none">{category_emoji(cat)}</span>
+                  <span class="mt-1.5 w-full truncate text-center">{category_label(cat)}</span>
+                </button>
+              <% end %>
+            </div>
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <div class="flex h-5 items-center justify-between">
+                <label for="exp_date" class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Date
+                </label>
+              </div>
+              <input
+                id="exp_date"
+                name="date"
+                type="date"
+                required
+                value={if @editing_expense, do: @editing_expense.date, else: default_modal_date(@month, @current_ym)}
+                class={modal_input_class()}
+              />
+            </div>
+
+            <div>
+              <div class="flex h-5 items-center justify-between">
+                <label for="exp_time" class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Time
+                </label>
+                <span class="text-[11px] text-slate-400">Optional</span>
+              </div>
+              <input
+                id="exp_time"
+                name="spent_time"
+                type="time"
+                value={if @editing_expense, do: @editing_expense.spentTime || "", else: ""}
+                class={modal_input_class()}
+              />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between">
+              <label for="exp_description" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Description
+              </label>
+              <span class="text-[11px] text-slate-400">Optional</span>
+            </div>
+            <input
+              id="exp_description"
+              name="description"
+              type="text"
+              maxlength="120"
+              value={if @editing_expense, do: @editing_expense.description || "", else: ""}
+              placeholder="e.g. Trader Joe's groceries"
+              class={modal_input_class()}
+            />
+          </div>
+
+          <:footer>
+            <button type="button" phx-click="close_modal" class={modal_cancel_button_class()}>
+              Cancel
+            </button>
+            <button type="submit" class={modal_primary_button_class()}>
+              {if @modal == :add, do: "Save expense", else: "Update expense"}
+            </button>
+          </:footer>
+        </.modal_sheet>
       <% end %>
     </div>
     """

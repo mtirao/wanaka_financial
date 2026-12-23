@@ -15,6 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -62,7 +65,12 @@ import com.mtirao.personalfinancial.core.network.ApiError
 import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.CurrencyPickerDialog
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
+import com.mtirao.personalfinancial.ui.components.ExpenseCategoryGrid
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
+import com.mtirao.personalfinancial.ui.components.PricingUnitGrid
+import com.mtirao.personalfinancial.ui.components.SheetHeader
+import com.mtirao.personalfinancial.ui.components.SheetSwitchCard
+import com.mtirao.personalfinancial.ui.components.icon
 import com.mtirao.personalfinancial.ui.theme.mediumDate
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -110,7 +118,13 @@ fun StoreEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(if (editing == null) "New store" else "Edit store", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = Icons.Rounded.Storefront,
+                title = if (editing == null) "New store" else "Edit store",
+                subtitle = "Save stores you shop at regularly to organize lists and compare prices.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+            )
             serverError?.let { ErrorBanner(message = it) }
 
             Column {
@@ -218,7 +232,13 @@ fun ProductEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(if (editing == null) "New product" else "Edit product", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = Icons.Rounded.Sell,
+                title = if (editing == null) "New product" else "Edit product",
+                subtitle = "Reuse products across lists and compare normalized prices across stores.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+            )
             serverError?.let { ErrorBanner(message = it) }
 
             Column {
@@ -257,30 +277,11 @@ fun ProductEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            ExposedDropdownMenuBox(expanded = unitMenuOpen, onExpandedChange = { unitMenuOpen = it }) {
-                OutlinedTextField(
-                    value = unit.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Default pricing unit") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitMenuOpen) },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                )
-                ExposedDropdownMenu(expanded = unitMenuOpen, onDismissRequest = { unitMenuOpen = false }) {
-                    PricingUnit.entries.forEach { u ->
-                        DropdownMenuItem(
-                            text = { Text(u.label) },
-                            onClick = {
-                                unit = u
-                                unitMenuOpen = false
-                            },
-                        )
-                    }
-                }
-            }
+            PricingUnitGrid(
+                selected = unit,
+                onSelect = { unit = it },
+                label = "Default pricing unit",
+            )
 
             BrandButton(
                 text = if (editing == null) "Save product" else "Save changes",
@@ -359,7 +360,13 @@ fun ShoppingListEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(if (editing == null) "New shopping list" else "Edit shopping list", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = category.icon(),
+                title = if (editing == null) "New shopping list" else "Edit shopping list",
+                subtitle = "Plan a store run. Check off items as you shop to log the expense and build price history.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+            )
             serverError?.let { ErrorBanner(message = it) }
 
             if (stores.isEmpty()) {
@@ -433,30 +440,11 @@ fun ShoppingListEditorSheet(
                 }
             }
 
-            ExposedDropdownMenuBox(expanded = categoryMenuOpen, onExpandedChange = { categoryMenuOpen = it }) {
-                OutlinedTextField(
-                    value = category.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Expense category when completed") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenuOpen) },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                )
-                ExposedDropdownMenu(expanded = categoryMenuOpen, onDismissRequest = { categoryMenuOpen = false }) {
-                    ExpenseCategory.entries.forEach { cat ->
-                        DropdownMenuItem(
-                            text = { Text(cat.label) },
-                            onClick = {
-                                category = cat
-                                categoryMenuOpen = false
-                            },
-                        )
-                    }
-                }
-            }
+            ExpenseCategoryGrid(
+                selected = category,
+                onSelect = { category = it },
+                label = "Expense category when completed",
+            )
 
             OutlinedTextField(
                 value = notes,
@@ -594,7 +582,17 @@ fun ShoppingItemEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(if (editing == null) "Add item" else "Edit item", style = MaterialTheme.typography.titleLarge)
+            SheetHeader(
+                icon = Icons.Rounded.ShoppingCart,
+                title = if (editing == null) "Add item" else "Edit item",
+                subtitle = if (editing != null) {
+                    editing.product.name
+                } else {
+                    "Pick a product, set quantity or weight, and optionally record the price you paid."
+                },
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
+            )
             serverError?.let { ErrorBanner(message = it) }
 
             if (editing == null) {
@@ -633,52 +631,28 @@ fun ShoppingItemEditorSheet(
                 Text(editing.product.name, style = MaterialTheme.typography.titleMedium)
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = quantityText,
-                    onValueChange = { raw ->
-                        quantityText = raw
-                        val q = ShoppingPricing.parseDecimal(raw)
-                        val up = ShoppingPricing.parseDecimal(unitPriceText)
-                        if (q != null && up != null && q > BigDecimal.ZERO) {
-                            totalPriceText = ShoppingPricing.totalPrice(q, up).toPlainString()
-                        }
-                    },
-                    label = { Text("Quantity") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                ExposedDropdownMenuBox(
-                    expanded = unitMenuOpen,
-                    onExpandedChange = { unitMenuOpen = it },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    OutlinedTextField(
-                        value = unit.shortLabel,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Unit") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitMenuOpen) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                    )
-                    ExposedDropdownMenu(expanded = unitMenuOpen, onDismissRequest = { unitMenuOpen = false }) {
-                        PricingUnit.entries.forEach { u ->
-                            DropdownMenuItem(
-                                text = { Text(u.label) },
-                                onClick = {
-                                    unit = u
-                                    unitMenuOpen = false
-                                },
-                            )
-                        }
+            PricingUnitGrid(
+                selected = unit,
+                onSelect = { unit = it },
+                label = "Pricing unit",
+            )
+
+            OutlinedTextField(
+                value = quantityText,
+                onValueChange = { raw ->
+                    quantityText = raw
+                    val q = ShoppingPricing.parseDecimal(raw)
+                    val up = ShoppingPricing.parseDecimal(unitPriceText)
+                    if (q != null && up != null && q > BigDecimal.ZERO) {
+                        totalPriceText = ShoppingPricing.totalPrice(q, up).toPlainString()
                     }
-                }
-            }
+                },
+                label = { Text("Quantity (${unit.shortLabel})") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -717,14 +691,12 @@ fun ShoppingItemEditorSheet(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Purchased", style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = purchased, onCheckedChange = { purchased = it })
-            }
+            SheetSwitchCard(
+                title = "Mark as purchased",
+                subtitle = "Include this item in your trip subtotal right away.",
+                checked = purchased,
+                onCheckedChange = { purchased = it },
+            )
 
             OutlinedTextField(
                 value = notes,

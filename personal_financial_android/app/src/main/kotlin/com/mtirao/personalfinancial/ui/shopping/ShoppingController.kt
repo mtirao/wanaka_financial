@@ -6,6 +6,7 @@ import com.mtirao.personalfinancial.core.model.Product
 import com.mtirao.personalfinancial.core.model.ProductInput
 import com.mtirao.personalfinancial.core.model.ProductPriceComparison
 import com.mtirao.personalfinancial.core.model.ShoppingListDetail
+import com.mtirao.personalfinancial.core.model.ShoppingListShareInfo
 import com.mtirao.personalfinancial.core.model.ShoppingListSummary
 import com.mtirao.personalfinancial.core.model.Store
 import com.mtirao.personalfinancial.core.model.StoreInput
@@ -94,6 +95,19 @@ class ShoppingController(
         val reopened = sessionStore.run { it.reopenShoppingList(id) }
         loadAll()
         return reopened
+    }
+
+    suspend fun duplicateList(id: String): ShoppingListDetail {
+        val duplicated = sessionStore.run { it.duplicateShoppingList(id) }
+        loadAll()
+        return duplicated
+    }
+
+    suspend fun shareList(id: String): ShoppingListShareInfo =
+        sessionStore.run { it.shareShoppingList(id) }
+
+    suspend fun revokeShare(id: String) {
+        sessionStore.run { it.revokeShoppingListShare(id) }
     }
 
     suspend fun addItem(listId: String, input: CreateShoppingItemInput) {

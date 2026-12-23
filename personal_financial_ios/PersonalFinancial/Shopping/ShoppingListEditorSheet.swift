@@ -53,10 +53,7 @@ struct ShoppingListEditorSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack {
-                        headerCard
-                        Button("Cancel") { dismiss() }
-                    }
+                    headerCard
 
                     if let errorMessage {
                         ErrorBanner(message: errorMessage)
@@ -88,6 +85,22 @@ struct ShoppingListEditorSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(editing == nil ? "New Shopping List" : "Edit List")
             .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button(editing == nil ? "Create" : "Save") {
+                            Task { await save() }
+                        }
+                        .fontWeight(.semibold)
+                    }
+                }
+            }
             .safeAreaInset(edge: .bottom) {
                 ShoppingSheetBottomActionBar(
                     title: editing == nil ? "Create shopping list" : "Save changes",
@@ -384,197 +397,6 @@ struct ShoppingListEditorSheet: View {
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
         }
-    }
-}
-
-// MARK: - Shared Shopping Sheet Components
-
-struct ShoppingSheetIntroHeader: View {
-    let symbol: String
-    let description: String
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(Color.brand)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 42, height: 42)
-                .background(Color.brand.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .accessibilityHidden(true)
-
-            Text(description)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-
-struct ShoppingSheetIdentityCard<Trailing: View>: View {
-    let symbol: String
-    let title: String
-    let subtitle: String
-    @ViewBuilder var trailing: () -> Trailing
-
-    init(
-        symbol: String,
-        title: String,
-        subtitle: String,
-        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
-    ) {
-        self.symbol = symbol
-        self.title = title
-        self.subtitle = subtitle
-        self.trailing = trailing
-    }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(Color.brand)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 52, height: 52)
-                .background(Color.brand.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.headline)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-
-            Spacer(minLength: 0)
-
-            trailing()
-        }
-        .padding(14)
-        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-struct ShoppingSheetField<Content: View>: View {
-    let label: String
-    var trailing: String? = nil
-    let error: String?
-    @ViewBuilder let content: () -> Content
-
-    init(
-        _ label: String,
-        trailing: String? = nil,
-        error: String?,
-        @ViewBuilder content: @escaping () -> Content
-    ) {
-        self.label = label
-        self.trailing = trailing
-        self.error = error
-        self.content = content
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(label)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                if let trailing {
-                    Spacer()
-                    Text(trailing)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-
-            content()
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .frame(minHeight: 46)
-                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(error == nil ? Color.clear : Color.red.opacity(0.65), lineWidth: 1)
-                }
-
-            if let error {
-                ShoppingFieldErrorText(error)
-            }
-        }
-    }
-}
-
-struct ShoppingCurrencyMenuPicker: View {
-    @Binding var currency: String
-
-    var body: some View {
-        Menu {
-            Picker("Currency", selection: $currency) {
-                ForEach(supportedCurrencies, id: \.self) { code in
-                    Text(code).tag(code)
-                }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text(currency)
-                    .font(.subheadline.weight(.semibold))
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color(.secondarySystemFill), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Currency, \(currency)")
-    }
-}
-
-struct ShoppingSheetBottomActionBar: View {
-    let title: String
-    let savingTitle: String
-    let isSaving: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            if isSaving {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .tint(.white)
-                    Text(savingTitle)
-                }
-            } else {
-                Text(title)
-            }
-        }
-        .buttonStyle(BrandButtonStyle())
-        .disabled(isSaving)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(.bar)
-    }
-}
-
-struct ShoppingFieldErrorText: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Label(text, systemImage: "exclamationmark.circle.fill")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.red)
     }
 }
 

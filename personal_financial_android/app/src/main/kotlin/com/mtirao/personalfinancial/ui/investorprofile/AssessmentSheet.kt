@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import com.mtirao.personalfinancial.ui.components.BrandButton
 import com.mtirao.personalfinancial.ui.components.CurrencyPickerDialog
 import com.mtirao.personalfinancial.ui.components.ErrorBanner
 import com.mtirao.personalfinancial.ui.components.FieldErrorText
+import com.mtirao.personalfinancial.ui.components.SheetHeader
 import com.mtirao.personalfinancial.ui.theme.BrandEmerald
 import kotlinx.coroutines.launch
 
@@ -81,9 +83,12 @@ fun AssessmentSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = if (profile == null) "Investor profile assessment" else "Retake assessment",
-                style = MaterialTheme.typography.titleLarge,
+            SheetHeader(
+                icon = Icons.Rounded.Shield,
+                title = if (profile == null) "Investor profile" else "Retake assessment",
+                subtitle = "Eight quick questions about your finances and how you feel about risk.",
+                onDismiss = onDismiss,
+                dismissEnabled = !isSaving,
             )
             serverError?.let { ErrorBanner(message = it) }
 

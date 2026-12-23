@@ -136,6 +136,55 @@ defmodule PersonalFinancialWeb.ShoppingControllerTest do
     assert length(prices["stores"]) == 2
     assert hd(prices["stores"])["latestNormalizedPrice"] == 3.0
 
+    # Duplicate completed list 1 -> creates new open list with unpurchased items, cleared prices, no expenseId
+    dup =
+      build_conn()
+      |> with_session_cookie(token)
+      |> put_json_headers()
+      |> post("/api/shopping-lists/#{l1["id"]}/duplicate", %{})
+      |> json_response(201)
+
+    assert dup["id"] != l1["id"]
+    assert dup["title"] == "Weekly run (copy)"
+    assert dup["status"] == "open"
+    assert dup["expenseId"] == nil
+    assert dup["completedAt"] == nil
+    assert dup["shoppingDate"] == today
+    assert dup["store"]["id"] == s1["id"]
+    assert dup["itemCount"] == 1
+    assert dup["purchasedCount"] == 0
+    assert dup["totalAmount"] == 0
+    assert [dup_item] = dup["items"]
+    assert dup_item["product"]["id"] == p1["id"]
+    assert dup_item["quantity"] == 3
+    assert dup_item["purchased"] == false
+    assert dup_item["unitPrice"] == nil
+    assert dup_item["totalPrice"] == nil
+
+    # Duplicate with copyPrices: true & custom title preserves item prices
+    dup_prices =
+      build_conn()
+      |> with_session_cookie(token)
+      |> put_json_headers()
+      |> post("/api/shopping-lists/#{l1["id"]}/duplicate", %{"title" => "Next week", "copyPrices" => true})
+      |> json_response(201)
+
+    assert dup_prices["title"] == "Next week"
+    assert [dup_p_item] = dup_prices["items"]
+    assert dup_p_item["unitPrice"] == 4.5
+    assert dup_p_item["purchased"] == false
+
+    # Other user cannot duplicate list -> 404
+    {other_user, _} = create_user_fixture()
+    {other_token, _} = create_session_fixture(other_user)
+    InvestorProfiles.assess(other_user.id, valid_assessment_payload())
+
+    assert build_conn()
+           |> with_session_cookie(other_token)
+           |> put_json_headers()
+           |> post("/api/shopping-lists/#{l1["id"]}/duplicate", %{})
+           |> json_response(404)
+
     # Reopen list 1
     reopened = build_conn() |> with_session_cookie(token) |> post("/api/shopping-lists/#{l1["id"]}/reopen", %{}) |> json_response(200)
     assert reopened["status"] == "open"
@@ -144,5 +193,121 @@ defmodule PersonalFinancialWeb.ShoppingControllerTest do
     # Delete list 1 with deleteExpense=true removes linked expense too
     assert build_conn() |> with_session_cookie(token) |> delete("/api/shopping-lists/#{l1["id"]}?deleteExpense=true") |> Map.get(:status) == 204
     assert build_conn() |> with_session_cookie(token) |> get("/api/expenses/#{exp_id}") |> json_response(404)
+  end
+
+  test "guest-accessible shared shopping list allows only purchased toggle and price updates, and revokes cleanly" do
+    {user, _} = create_user_fixture()
+    {auth_token, _} = create_session_fixture(user)
+    InvestorProfiles.assess(user.id, valid_assessment_payload())
+
+    today = Date.to_iso8601(Date.utc_today())
+
+    store =
+      build_conn()
+      |> with_session_cookie(auth_token)
+      |> put_json_headers()
+      |> post("/api/stores", %{"name" => "Consum"})
+      |> json_response(201)
+
+    prod =
+      build_conn()
+      |> with_session_cookie(auth_token)
+      |> put_json_headers()
+      |> post("/api/products", %{"name" => "Whole Milk", "defaultUnit" => "unit"})
+      |> json_response(201)
+
+    list =
+      build_conn()
+      |> with_session_cookie(auth_token)
+      |> put_json_headers()
+      |> post("/api/shopping-lists", %{
+        "storeId" => store["id"],
+        "title" => "Weekend Run",
+        "shoppingDate" => today,
+        "currency" => "EUR",
+        "category" => "groceries",
+        "items" => [%{"productId" => prod["id"], "quantity" => 2, "purchased" => false}]
+      })
+      |> json_response(201)
+
+    [item] = list["items"]
+
+    # Owner enables sharing (idempotent)
+    share1 =
+      build_conn()
+      |> with_session_cookie(auth_token)
+      |> post("/api/shopping-lists/#{list["id"]}/share", %{})
+      |> json_response(200)
+
+    share2 =
+      build_conn()
+      |> with_session_cookie(auth_token)
+      |> post("/api/shopping-lists/#{list["id"]}/share", %{})
+      |> json_response(200)
+
+    assert share1["shareToken"] == share2["shareToken"]
+    assert String.ends_with?(share1["shareUrl"], "/shared/shopping/#{share1["shareToken"]}")
+    share_token = share1["shareToken"]
+
+    # Unauthenticated guest can view sanitized list (no userId or expenseId)
+    shared =
+      build_conn()
+      |> get("/api/shared/shopping-lists/#{share_token}")
+      |> json_response(200)
+
+    assert shared["title"] == "Weekend Run"
+    assert shared["store"]["name"] == "Consum"
+    refute Map.has_key?(shared, "expenseId")
+    refute Map.has_key?(shared, "userId")
+
+    # Unauthenticated guest can mark item bought & update unitPrice (totalPrice auto-calculated)
+    patched =
+      build_conn()
+      |> put_json_headers()
+      |> patch("/api/shared/shopping-lists/#{share_token}/items/#{item["id"]}", %{
+        "purchased" => true,
+        "unitPrice" => 1.75
+      })
+      |> json_response(200)
+
+    assert patched["purchased"] == true
+    assert patched["unitPrice"] == 1.75
+    assert patched["totalPrice"] == 3.5
+
+    # Guest cannot alter disallowed fields (e.g. quantity or notes) -> 403
+    forbidden =
+      build_conn()
+      |> put_json_headers()
+      |> patch("/api/shared/shopping-lists/#{share_token}/items/#{item["id"]}", %{
+        "quantity" => 99
+      })
+      |> json_response(403)
+
+    assert forbidden["errorCode"] == "SHARED_ACTION_NOT_ALLOWED"
+
+    # Once owner completes the list, guest edits are rejected with 409 while GET still works
+    _ =
+      build_conn()
+      |> with_session_cookie(auth_token)
+      |> post("/api/shopping-lists/#{list["id"]}/complete", %{})
+      |> json_response(200)
+
+    conflict =
+      build_conn()
+      |> put_json_headers()
+      |> patch("/api/shared/shopping-lists/#{share_token}/items/#{item["id"]}", %{"purchased" => false})
+      |> json_response(409)
+
+    assert conflict["errorCode"] == "SHOPPING_LIST_COMPLETED"
+    assert build_conn() |> get("/api/shared/shopping-lists/#{share_token}") |> json_response(200) |> Map.get("status") == "completed"
+
+    # Owner revokes share link -> guest GET immediately returns 404
+    assert build_conn() |> with_session_cookie(auth_token) |> delete("/api/shopping-lists/#{list["id"]}/share") |> Map.get(:status) == 204
+    assert build_conn() |> get("/api/shared/shopping-lists/#{share_token}") |> json_response(404)
+
+    # Well-known Universal Links & App Links endpoints return 200 JSON
+    aasa = build_conn() |> get("/.well-known/apple-app-site-association") |> json_response(200)
+    assert get_in(aasa, ["applinks", "details"]) |> is_list()
+    assert build_conn() |> get("/.well-known/assetlinks.json") |> json_response(200) |> is_list()
   end
 end

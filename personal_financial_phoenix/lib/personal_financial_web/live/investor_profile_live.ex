@@ -792,41 +792,22 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
       <%= if @assessing do %>
         <% cur_exp = if @investor_profile, do: @investor_profile.tolerance.experienceLevel, else: "intermediate" %>
         <% cur_react = if @investor_profile, do: @investor_profile.tolerance.marketDropReaction, else: "hold" %>
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="assessment-dialog-title"
+        <.modal_sheet
+          id="assessment-dialog"
+          title={if @investor_profile, do: "Retake Investor Risk Assessment", else: "Investor Risk Assessment"}
+          subtitle="Eight quick questions about your finances and how you feel about risk."
+          icon={:shield}
+          tone={:brand}
+          size={:xl}
+          on_close="cancel_assessment"
+          form_submit="submit_assessment"
         >
-          <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-            <div class="flex items-start justify-between gap-4">
-              <div>
-                <h2 id="assessment-dialog-title" class="text-lg font-semibold text-slate-900 dark:text-white">
-                  {if @investor_profile, do: "Retake Investor Risk Assessment", else: "Investor Risk Assessment"}
-                </h2>
-                <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-                  Eight quick questions about your finances and how you feel about risk.
-                </p>
-              </div>
-              <button
-                type="button"
-                phx-click="cancel_assessment"
-                class="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </div>
+          <%= if @form_error do %>
+            <.modal_alert tone={:error} message={@form_error} />
+          <% end %>
 
-            <%= if @form_error do %>
-              <div class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-                {@form_error}
-              </div>
-            <% end %>
-
-            <form phx-submit="submit_assessment" class="mt-6 space-y-6">
-              <!-- Step 1: Your finances -->
-              <section class="space-y-4">
+          <!-- Step 1: Your finances -->
+          <section class="space-y-4">
                 <h3 class="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                   <span class="flex size-6 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-400">
                     1
@@ -848,7 +829,7 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
                       required
                       placeholder="e.g. 15"
                       value={if @investor_profile, do: @investor_profile.capacity.timeHorizonYears, else: 10}
-                      class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      class={modal_input_class()}
                     />
                   </div>
                   <div>
@@ -864,7 +845,7 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
                       required
                       placeholder="Months of expenses saved"
                       value={if @investor_profile, do: @investor_profile.capacity.emergencyFundMonths, else: 6}
-                      class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      class={modal_input_class()}
                     />
                   </div>
                 </div>
@@ -882,7 +863,7 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
                       min="1"
                       required
                       value={if @investor_profile, do: num_str(@investor_profile.capacity.investableAmount), else: "10000"}
-                      class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      class={modal_input_class()}
                     />
                   </div>
                   <div>
@@ -897,7 +878,7 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
                       min="0"
                       required
                       value={if @investor_profile, do: num_str(@investor_profile.capacity.monthlyContribution), else: "500"}
-                      class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      class={modal_input_class()}
                     />
                   </div>
                   <div>
@@ -907,7 +888,7 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
                     <select
                       id="inv_currency"
                       name="currency"
-                      class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      class={modal_select_class()}
                     >
                       <%= for curr <- supported_currencies() do %>
                         <option value={curr} selected={curr == (if @investor_profile, do: @investor_profile.capacity.currency, else: @base_currency)}>
@@ -987,7 +968,7 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
                     required
                     placeholder="e.g. 20"
                     value={if @investor_profile, do: @investor_profile.tolerance.maxAcceptableLossPct, else: 20}
-                    class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    class={modal_input_class()}
                   />
                 </div>
 
@@ -1018,24 +999,22 @@ defmodule PersonalFinancialWeb.InvestorProfileLive do
                 </span>
               </p>
 
-              <div class="flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-                <button
-                  type="button"
-                  phx-click="cancel_assessment"
-                  class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  class="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-                >
-                  {if @investor_profile, do: "Update my profile", else: "See my profile"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          <:footer>
+            <button
+              type="button"
+              phx-click="cancel_assessment"
+              class={modal_cancel_button_class()}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class={modal_primary_button_class()}
+            >
+              {if @investor_profile, do: "Update my profile", else: "See my profile"}
+            </button>
+          </:footer>
+        </.modal_sheet>
       <% end %>
     </div>
     """

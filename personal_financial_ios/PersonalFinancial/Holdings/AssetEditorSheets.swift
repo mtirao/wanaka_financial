@@ -27,10 +27,10 @@ struct CreateAssetSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack {
-                        introHeader
-                        Button("Cancel") { dismiss() }
-                    }
+                    SheetIntroHeader(
+                        symbol: draft.category.symbol,
+                        description: kind.createDescription
+                    )
                     if let serverError {
                         ErrorBanner(message: serverError)
                     }
@@ -88,9 +88,10 @@ struct CreateAssetSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Add \(kind == .asset ? "an" : "a") \(kind.singular)")
             .inlineNavigationTitle()
-            /*.toolbar {
+            .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if isSaving {
@@ -100,7 +101,7 @@ struct CreateAssetSheet: View {
                             .fontWeight(.semibold)
                     }
                 }
-            }*/
+            }
             .safeAreaInset(edge: .bottom) {
                 SheetBottomActionBar(
                     title: "Add \(kind.singular)",
@@ -125,26 +126,6 @@ struct CreateAssetSheet: View {
         #endif
     }
 
-    private var introHeader: some View {
-        HStack(spacing: 12) {
-            Image(systemName: draft.category.symbol)
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(Color.brand)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 42, height: 42)
-                .background(Color.brand.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .accessibilityHidden(true)
-
-            Text(kind.createDescription)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
     private var valueAndDateCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
@@ -162,7 +143,7 @@ struct CreateAssetSheet: View {
                         .accessibilityLabel("Current \(kind.valueNoun)")
                         .onChange(of: draft.valueText) { _, _ in errors[.value] = nil }
 
-                    CurrencyMenuPicker(currency: $draft.currency)
+                    SheetCurrencyPicker(currency: $draft.currency)
                 }
 
                 if let e = errors[.value] {
@@ -599,56 +580,7 @@ struct AddValuationSheet: View {
     }
 }
 
-// MARK: - Shared Sheet Components
-
-private struct SheetField<Content: View>: View {
-    let label: String
-    var trailing: String? = nil
-    let error: String?
-    @ViewBuilder let content: () -> Content
-
-    init(
-        _ label: String,
-        trailing: String? = nil,
-        error: String?,
-        @ViewBuilder content: @escaping () -> Content
-    ) {
-        self.label = label
-        self.trailing = trailing
-        self.error = error
-        self.content = content
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(label)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                if let trailing {
-                    Spacer()
-                    Text(trailing)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-
-            content()
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .frame(minHeight: 46)
-                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(error == nil ? Color.clear : Color.red.opacity(0.65), lineWidth: 1)
-                }
-
-            if let error {
-                FieldErrorText(error)
-            }
-        }
-    }
-}
+// MARK: - Asset Category Grid
 
 private struct AssetCategoryGrid: View {
     let kind: AssetKind
@@ -695,73 +627,7 @@ private struct AssetCategoryGrid: View {
     }
 }
 
-private struct CurrencyMenuPicker: View {
-    @Binding var currency: String
-
-    var body: some View {
-        Menu {
-            Picker("Currency", selection: $currency) {
-                ForEach(supportedCurrencies, id: \.self) { code in
-                    Text(code).tag(code)
-                }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text(currency)
-                    .font(.headline.weight(.semibold))
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color(.secondarySystemFill), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Currency, \(currency)")
-    }
-}
-
-private struct SheetBottomActionBar: View {
-    let title: String
-    let savingTitle: String
-    let isSaving: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            if isSaving {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .tint(.white)
-                    Text(savingTitle)
-                }
-            } else {
-                Text(title)
-            }
-        }
-        .buttonStyle(BrandButtonStyle())
-        .disabled(isSaving)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(.bar)
-    }
-}
-
-private struct FieldErrorText: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Label(text, systemImage: "exclamationmark.circle.fill")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.red)
-    }
-}
+private typealias FieldErrorText = SheetFieldErrorText
 
 #Preview("Add Asset") {
     CreateAssetSheet(kind: .asset)

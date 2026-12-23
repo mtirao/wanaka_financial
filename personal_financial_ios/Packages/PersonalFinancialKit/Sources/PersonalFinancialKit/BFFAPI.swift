@@ -475,6 +475,12 @@ public struct BFFAPI: Sendable {
         })
     }
 
+    public func duplicateShoppingList(id: String) async throws -> ShoppingListDetail {
+        try ShoppingListDetail(dto: try await client.call {
+            try await $0.duplicateShoppingList(path: .init(id: id)).created.body.json
+        })
+    }
+
     public func addShoppingItem(listId: String, _ input: CreateShoppingItemInput) async throws -> ShoppingListItem {
         ShoppingListItem(dto: try await client.call {
             try await $0.createShoppingItem(path: .init(id: listId), body: .json(input.dto)).created.body.json
@@ -494,6 +500,60 @@ public struct BFFAPI: Sendable {
     public func deleteShoppingItem(listId: String, itemId: String) async throws {
         _ = try await client.call {
             try await $0.deleteShoppingItem(path: .init(id: listId, itemId: itemId)).noContent
+        }
+    }
+
+    // MARK: Shared Shopping Lists (owner share management & public guest access)
+
+    public func shareShoppingList(id: String) async throws -> ShoppingListShareInfo {
+        let data = try await client.requestData(method: "POST", path: "shopping-lists/\(id)/share")
+        do {
+            return try JSONDecoder().decode(ShoppingListShareInfo.self, from: data)
+        } catch {
+            throw APIError.decoding
+        }
+    }
+
+    public func revokeShoppingListShare(id: String) async throws {
+        _ = try await client.requestData(method: "DELETE", path: "shopping-lists/\(id)/share")
+    }
+
+    public func sharedShoppingList(token: String) async throws -> SharedShoppingList {
+        let data = try await client.requestData(method: "GET", path: "shared/shopping-lists/\(token)")
+        do {
+            return try JSONDecoder().decode(SharedShoppingList.self, from: data)
+        } catch {
+            throw APIError.decoding
+        }
+    }
+
+    /// Restricted recipient update: ONLY `purchased`, `unitPrice`, and `totalPrice` may be sent.
+    /// Pass `.some(nil)` to explicitly clear a price, or `nil` (outer optional) to leave it unchanged.
+    public func updateSharedShoppingItem(
+        token: String,
+        itemId: String,
+        purchased: Bool? = nil,
+        unitPrice: Decimal?? = nil,
+        totalPrice: Decimal?? = nil
+    ) async throws -> SharedShoppingItem {
+        var payload: [String: Any] = [:]
+        if let purchased { payload["purchased"] = purchased }
+        if let unitPrice {
+            payload["unitPrice"] = unitPrice.map { NSDecimalNumber(decimal: $0) } ?? NSNull()
+        }
+        if let totalPrice {
+            payload["totalPrice"] = totalPrice.map { NSDecimalNumber(decimal: $0) } ?? NSNull()
+        }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let data = try await client.requestData(
+            method: "PATCH",
+            path: "shared/shopping-lists/\(token)/items/\(itemId)",
+            body: body
+        )
+        do {
+            return try JSONDecoder().decode(SharedShoppingItem.self, from: data)
+        } catch {
+            throw APIError.decoding
         }
     }
 }

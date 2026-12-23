@@ -42,6 +42,11 @@ targets:
         destinationFilters: [iOS]
     dependencies:
       - package: PersonalFinancialKit
+    entitlements:
+      path: PersonalFinancial/PersonalFinancial.entitlements
+      properties:
+        com.apple.developer.associated-domains:
+          - applinks:finance.wanaka.com.ar
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mtirao.PersonalFinancial
@@ -73,6 +78,10 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         PFServerURL: $(PF_SERVER_URL)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.mtirao.PersonalFinancial
+            CFBundleURLSchemes:
+              - wanaka
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.finance
         UILaunchStoryboardName: LaunchScreen

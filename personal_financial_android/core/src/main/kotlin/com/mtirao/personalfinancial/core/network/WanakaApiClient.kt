@@ -10,6 +10,8 @@ import com.mtirao.personalfinancial.api.models.PricingUnit
 import com.mtirao.personalfinancial.api.models.RiskTier
 import com.mtirao.personalfinancial.api.models.ShoppingListStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -18,6 +20,8 @@ import kotlinx.serialization.modules.contextual
 import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -89,6 +93,47 @@ class WanakaApiClient(
     /** Runs a generated-client call expecting an empty body (204 No Content / 200 Unit). */
     suspend fun callNoContent(operation: suspend (DefaultApi) -> Response<Unit>) {
         executeRaw(operation)
+    }
+
+    /** Executes a direct JSON HTTP request relative to [baseUrl] with normalized [ApiError] handling. */
+    suspend fun rawRequest(
+        method: String,
+        path: String,
+        jsonBody: String? = null,
+    ): String = withContext(Dispatchers.IO) {
+        val url = baseUrl + path.trimStart('/')
+        val body = when {
+            jsonBody != null -> jsonBody.toRequestBody("application/json".toMediaType())
+            method.equals("POST", ignoreCase = true) || method.equals("PUT", ignoreCase = true) || method.equals("PATCH", ignoreCase = true) ->
+                "".toRequestBody("application/json".toMediaType())
+            else -> null
+        }
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .method(method, body)
+            .build()
+        try {
+            okHttpClient.newCall(request).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    throw ApiError.fromResponse(
+                        status = resp.code,
+                        body = text,
+                        fallbackMessage = resp.message,
+                    )
+                }
+                text
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            throw e
+        } catch (e: ApiErrorIOException) {
+            throw e.apiError
+        } catch (_: IOException) {
+            throw ApiError.NETWORK
+        }
     }
 
     private suspend fun <T> executeRaw(operation: suspend (DefaultApi) -> Response<T>): Response<T> {

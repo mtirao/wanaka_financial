@@ -42,4 +42,14 @@ struct ShoppingTests {
         #expect(p2.subtitle == "Bulk")
         #expect(p3.subtitle == nil)
     }
+
+    @Test("SharedShoppingLinkParser extracts tokens from Universal Links and custom URL scheme")
+    func sharedLinkParser() {
+        let token = "AbCdEfGhIjKlMnOpQrStUvWxYz012345"
+        #expect(SharedShoppingLinkParser.extractToken(from: URL(string: "https://finance.wanaka.com.ar/shared/shopping/\(token)")!) == token)
+        #expect(SharedShoppingLinkParser.extractToken(from: URL(string: "http://localhost:4000/shared/shopping/\(token)")!) == token)
+        #expect(SharedShoppingLinkParser.extractToken(from: URL(string: "wanaka://shared/shopping/\(token)")!) == token)
+        #expect(SharedShoppingLinkParser.extractToken(from: URL(string: "https://finance.wanaka.com.ar/shopping/1234567890123456")!) == nil)
+        #expect(SharedShoppingLinkParser.extractToken(from: URL(string: "wanaka://shared/shopping/too-short")!) == nil)
+    }
 }
