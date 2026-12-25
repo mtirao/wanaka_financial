@@ -7,6 +7,7 @@ This repository (`/Users/mtirao/Workspace/wanaka/finance`) is the unified monore
 ```text
 /Users/mtirao/Workspace/wanaka/finance/
 ├── personal_financial_phoenix/   # Elixir 1.20 / Phoenix 1.8 (Bandit + LiveView + PubSub + Ecto + Oban) API & Web App (:4000)
+├── equity_dashboard_phoenix/     # Elixir 1.20 / Phoenix 1.8 LiveView Equity Intelligence Dashboard (:4001, shared DB)
 ├── personal_financial_ios/       # Swift 6 / SwiftUI multiplatform app (iOS 17+, iPadOS, macOS 14+)
 │   ├── PersonalFinancial/        # Multiplatform SwiftUI app target (generated via project.yml + XcodeGen)
 │   ├── Packages/PersonalFinancialKit/  # UI-free Swift package + generated WanakaAPI client
@@ -23,6 +24,7 @@ This repository (`/Users/mtirao/Workspace/wanaka/finance`) is the unified monore
 
 Read the subproject-specific `CLAUDE.md` / `AGENTS.md` before making deep changes inside a subproject:
 - Phoenix backend, LiveView, PubSub, Oban & API conventions: [personal_financial_phoenix/CLAUDE.md](personal_financial_phoenix/CLAUDE.md)
+- Equity Intelligence Dashboard, market data, agentic AI & charts: [equity_dashboard_phoenix/CLAUDE.md](equity_dashboard_phoenix/CLAUDE.md)
 - Apple multiplatform app, offline outbox & XcodeGen: [personal_financial_ios/CLAUDE.md](personal_financial_ios/CLAUDE.md)
 - Android Kotlin + Jetpack Compose app, OpenAPI codegen & offline outbox: [personal_financial_android/CLAUDE.md](personal_financial_android/CLAUDE.md)
 
@@ -60,9 +62,10 @@ Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/finance`):
 
 | Script | Usage |
 | --- | --- |
-| `scripts/dev-stack.sh` | `start\|stop\|restart\|status\|logs [--no-build] [--force]` — compiles Phoenix, builds LiveView assets, applies `mix ecto.migrate`, sources git-ignored `scripts/env.local.sh` if present, and manages local Phoenix on `:4000`, storing state in `.dev-stack/`. |
-| `scripts/env.local.example.sh` | Copy to git-ignored `scripts/env.local.sh` to supply local `RESEND_API_KEY`, `ANTHROPIC_API_KEY`, `FX_PROVIDER_URL`, and other secret env vars. |
+| `scripts/dev-stack.sh` | `start\|stop\|restart\|status\|logs [phoenix\|equities\|all] [--no-build] [--force]` — compiles, builds LiveView assets, applies `mix ecto.migrate`, sources git-ignored `scripts/env.local.sh` if present, and manages local `personal_financial_phoenix` (`:4000`) and/or `equity_dashboard_phoenix` (`:4001`), storing state in `.dev-stack/`. |
+| `scripts/env.local.example.sh` | Copy to git-ignored `scripts/env.local.sh` to supply local `RESEND_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `FX_PROVIDER_URL`, and other secret env vars. |
 | `scripts/deploy-phoenix-fly.sh` | `setup`, `deploy [--ha]`, `status`, `logs`, or `cli '<Release expr>'` — builds the Elixir release on Fly.io Depot, runs `/app/bin/migrate`, and deploys to `wanaka-personal-financial-phx` (`https://finance.wanaka.com.ar`). |
+| `scripts/deploy-equities-fly.sh` | `setup`, `deploy [--ha]`, `status`, `logs`, or `cli '<Release expr>'` — builds `equity_dashboard_phoenix` on Fly.io Depot, runs `/app/bin/migrate` (isolated `equity_dashboard_schema_migrations`), and deploys to `wanaka-equity-dashboard-phx` (`https://equities.wanaka.com.ar`). |
 | `scripts/test-endpoints.sh` | Runs the end-to-end `curl` API test suite against a throwaway PostgreSQL DB + local Phoenix server (or existing `BASE_URL=... TEST_USER=... TEST_PASS=...`). Set `NO_BUILD=1` to skip `mix compile`. |
 | `scripts/generate-api-client.sh` | `[path/to/openapi.json]` or `--check` — normalizes `personal_financial_phoenix/openapi.json` and regenerates `personal_financial_ios/Packages/PersonalFinancialKit/Sources/WanakaAPI/Generated/`. |
 | `scripts/generate-android-api-client.sh` | `[path/to/openapi.json]` or `--check` — normalizes `personal_financial_phoenix/openapi.json` and regenerates `personal_financial_android/core/src/generated/kotlin/`. |
@@ -90,6 +93,13 @@ Run scripts from the repository root (`/Users/mtirao/Workspace/wanaka/finance`):
   (cd personal_financial_phoenix && mix run --no-start -e 'PersonalFinancial.Release.invite_create(uses: 1, days: 7)')
   (cd personal_financial_phoenix && mix run --no-start -e 'PersonalFinancial.Release.invite_list()')
   (cd personal_financial_phoenix && mix run --no-start -e 'PersonalFinancial.Release.fx_snapshot()')
+  ```
+
+### Equity Intelligence Dashboard (`equity_dashboard_phoenix/`)
+- Standalone Elixir 1.20 / Phoenix 1.8 LiveView app on local port `:4001` sharing the same PostgreSQL DB via isolated `migration_source: "equity_dashboard_schema_migrations"`.
+- Build assets, compile dev & prod warning-free, and run tests:
+  ```bash
+  (cd equity_dashboard_phoenix && mix assets.build && mix compile --warnings-as-errors && MIX_ENV=prod mix compile --warnings-as-errors && mix test --warnings-as-errors)
   ```
 
 ### iOS / iPadOS / macOS App (`personal_financial_ios/`)

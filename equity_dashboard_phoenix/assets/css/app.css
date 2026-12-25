@@ -1,0 +1,103 @@
+@import "tailwindcss";
+@source "../../lib/equity_dashboard_web";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+@keyframes wanaka-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.wanaka-progress-shimmer {
+  animation: wanaka-indeterminate 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.phx-click-loading,
+.phx-submit-loading button[type="submit"],
+.phx-change-loading {
+  cursor: progress !important;
+  opacity: 0.72;
+  transition: opacity 120ms ease;
+}
+
+.phx-click-loading::before,
+.phx-submit-loading button[type="submit"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.45em;
+  vertical-align: -0.12em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: wanaka-spin 0.65s linear infinite;
+}
+
+@keyframes wanaka-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Uniform height & crisp chevron for <select> pickers across Safari, Chrome, and Firefox */
+.wanaka-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2364748b' stroke-width='1.8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.25rem;
+}
+
+/* Vertically center text & icons inside native date and time pickers */
+input[type="date"],
+input[type="time"] {
+  display: inline-flex;
+  align-items: center;
+  line-height: normal;
+}
+
+input[type="date"]::-webkit-datetime-edit,
+input[type="time"]::-webkit-datetime-edit {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  height: 100%;
+  padding: 0;
+}
+
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  margin: 0;
+  text-align: left;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  margin: 0;
+  padding: 0;
+  align-self: center;
+}

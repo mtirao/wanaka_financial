@@ -1,0 +1,104 @@
+<div class="min-h-full bg-slate-50 dark:bg-slate-950">
+  <%= if assigns[:current_user] do %>
+    <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/85 backdrop-blur-lg dark:border-slate-800 dark:bg-slate-900/85">
+      <div class="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-5 sm:px-6">
+        <.link navigate="/" class="flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+          <span class="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-sky-500 text-sm font-bold text-white shadow-sm">
+            W
+          </span>
+          <div class="hidden sm:block">
+            <span class="block text-sm font-semibold leading-tight tracking-tight text-slate-900 dark:text-white">
+              Wanaka Equities
+            </span>
+            <span class="block text-[10px] font-medium uppercase tracking-wider text-brand-600 dark:text-brand-400">
+              AI Intelligence
+            </span>
+          </div>
+        </.link>
+
+        <nav class="flex items-center gap-1 overflow-x-auto" aria-label="Main">
+          <.nav_item to="/" label="Portfolio" current_path={assigns[:current_path] || "/"} />
+          <.nav_item to="/watchlist" label="Watchlist" current_path={assigns[:current_path] || "/"} />
+          <.nav_item to="/trades" label="Trades" current_path={assigns[:current_path] || "/"} />
+          <.nav_item to="/investor-profile" label="Investor Profile" current_path={assigns[:current_path] || "/"} />
+          <.nav_item to="/settings" label="Settings" current_path={assigns[:current_path] || "/"} />
+        </nav>
+
+        <div class="ml-auto flex items-center gap-2.5">
+          <a
+            href={assigns[:personal_financial_url] || "http://localhost:4000"}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hidden items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 lg:inline-flex dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <span>Wanaka Finance</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+
+          <div class="flex items-center gap-2 rounded-full bg-slate-100/80 py-1 pl-1 pr-2.5 dark:bg-slate-800/80">
+            <span class="flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-sky-500 text-xs font-semibold text-white">
+              {assigns[:initials] || "W"}
+            </span>
+            <span class="hidden max-w-28 truncate text-xs font-medium text-slate-700 dark:text-slate-200 md:inline">
+              {assigns[:display_name] || ""}
+            </span>
+          </div>
+
+          <form action="/session/logout" method="post">
+            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+            <button
+              type="submit"
+              class="rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              Sign out
+            </button>
+          </form>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <%= if flash_err = Phoenix.Flash.get(@flash, :error) do %>
+        <div class="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+          {flash_err}
+        </div>
+      <% end %>
+      <%= if flash_info = Phoenix.Flash.get(@flash, :info) do %>
+        <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+          {flash_info}
+        </div>
+      <% end %>
+
+      <%= case assigns[:investor_standing] do %>
+        <% %{status: :missing} -> %>
+          <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <span>Complete your Investor Profile to record Buy/Sell trades and personalize AI equity analysis.</span>
+            <.link navigate="/investor-profile?assess=1" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">
+              Complete profile
+            </.link>
+          </div>
+        <% %{status: :expired} -> %>
+          <div class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <span>Your Investor Profile is over a year old — review it before recording Buy/Sell trades.</span>
+            <.link navigate="/investor-profile?assess=1" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">
+              Review now
+            </.link>
+          </div>
+        <% _ -> %>
+      <% end %>
+
+      {@inner_content}
+    </main>
+  <% else %>
+    <main class="min-h-full">
+      <%= if flash_err = Phoenix.Flash.get(@flash, :error) do %>
+        <div class="mx-auto max-w-md px-4 pt-6">
+          <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+            {flash_err}
+          </div>
+        </div>
+      <% end %>
+      {@inner_content}
+    </main>
+  <% end %>
+</div>
