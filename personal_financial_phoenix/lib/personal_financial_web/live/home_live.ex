@@ -7,8 +7,11 @@ defmodule PersonalFinancialWeb.HomeLive do
   """
   use PersonalFinancialWeb, :live_view
 
+  @equities_url "https://equities.wanaka.com.ar"
+
   @nav_links [
     %{href: "#features", label: "Features"},
+    %{href: "#equities", label: "Equity Intelligence"},
     %{href: "#how-it-works", label: "How it works"},
     %{href: "#security", label: "Security"},
     %{href: "#platforms", label: "Platforms"}
@@ -120,17 +123,26 @@ defmodule PersonalFinancialWeb.HomeLive do
     %{
       icon: :globe,
       name: "Web App",
-      detail: "Full desktop & mobile browser dashboard with real-time LiveView updates, charts, and dark mode."
+      detail: "Full desktop & mobile browser dashboard with real-time LiveView updates, charts, and dark mode.",
+      href: nil
+    },
+    %{
+      icon: :globe,
+      name: "Wanaka Equity Intelligence",
+      detail: "Dedicated stock analysis companion at equities.wanaka.com.ar with candlestick charts, SEC filings, and AI company research.",
+      href: "https://equities.wanaka.com.ar"
     },
     %{
       icon: :laptop,
       name: "iPhone, iPad & Mac",
-      detail: "Native SwiftUI multiplatform app with offline support and instant sync."
+      detail: "Native SwiftUI multiplatform app with offline support and instant sync.",
+      href: nil
     },
     %{
       icon: :smartphone,
       name: "Android",
-      detail: "Native Jetpack Compose app designed for phones and tablets."
+      detail: "Native Jetpack Compose app designed for phones and tablets.",
+      href: nil
     }
   ]
 
@@ -152,6 +164,7 @@ defmodule PersonalFinancialWeb.HomeLive do
        is_signed_in: is_signed_in,
        cta_to: if(is_signed_in, do: "/overview", else: "/login"),
        cta_label: if(is_signed_in, do: "Go to Dashboard", else: "Sign in"),
+       equities_url: @equities_url,
        nav_links: @nav_links,
        pillars: @pillars,
        features: @features,
@@ -327,6 +340,88 @@ defmodule PersonalFinancialWeb.HomeLive do
           </div>
         </section>
 
+        <%!-- Companion App Spotlight: Wanaka Equity Intelligence --%>
+        <section id="equities" class="scroll-mt-20 pb-20 sm:pb-24">
+          <div class="mx-auto max-w-6xl px-4 sm:px-6">
+            <div class="relative overflow-hidden rounded-3xl border border-slate-800/80 bg-slate-950 p-7 text-white shadow-2xl sm:p-10">
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full bg-brand-500/20 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute -bottom-24 -left-24 size-80 rounded-full bg-sky-500/20 blur-3xl"
+              />
+
+              <div class="relative grid items-center gap-8 lg:grid-cols-12">
+                <div class="lg:col-span-7">
+                  <div class="inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-500/15 px-3 py-1 text-xs font-semibold text-brand-300">
+                    <.sparkles_icon class="size-3.5" />
+                    <span>New Companion App · Same Wanaka Account</span>
+                  </div>
+
+                  <h2 class="mt-4 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                    Go deeper on stocks with{" "}
+                    <span class="bg-gradient-to-r from-brand-400 to-sky-400 bg-clip-text text-transparent">
+                      Wanaka Equity Intelligence
+                    </span>
+                  </h2>
+
+                  <p class="mt-3 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
+                    Dedicated stock &amp; equity analysis at{" "}
+                    <a
+                      href={@equities_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="font-semibold text-brand-300 underline decoration-brand-400/50 underline-offset-2 hover:text-brand-200"
+                    >
+                      equities.wanaka.com.ar
+                    </a>
+                    — sharing your exact Wanaka holdings, Investor Profile, and login so every Buy,
+                    Sell, or risk-profile update stays live-synced across both apps.
+                  </p>
+
+                  <div class="mt-6 flex flex-wrap items-center gap-3">
+                    <a
+                      href={@equities_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-500 to-sky-500 px-5 text-sm font-semibold text-white shadow-lg shadow-brand-500/25 transition-all duration-200 hover:shadow-brand-500/40 hover:brightness-110"
+                    >
+                      <span>Open equities.wanaka.com.ar</span>
+                      <.arrow_up_right_icon class="size-4" />
+                    </a>
+                  </div>
+                </div>
+
+                <div class="grid gap-3 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
+                  <div class="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                    <p class="text-xs font-semibold text-brand-300">Interactive Financial Charts</p>
+                    <p class="mt-1 text-xs leading-relaxed text-slate-300">
+                      Candlesticks, volume, SMA 20/50/200, Bollinger Bands, RSI, MACD, cost basis,
+                      and Buy/Sell trade markers.
+                    </p>
+                  </div>
+                  <div class="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                    <p class="text-xs font-semibold text-sky-300">Agentic AI Company Research</p>
+                    <p class="mt-1 text-xs leading-relaxed text-slate-300">
+                      Claude &amp; Gemini agents analyze company fundamentals, SEC EDGAR filings,
+                      news, and your Investor Profile for tailored Buy/Hold/Sell memos.
+                    </p>
+                  </div>
+                  <div class="rounded-2xl border border-white/10 bg-white/[0.04] p-4 sm:col-span-2 lg:col-span-1">
+                    <p class="text-xs font-semibold text-emerald-300">Live Portfolio &amp; Watchlist Sync</p>
+                    <p class="mt-1 text-xs leading-relaxed text-slate-300">
+                      Research any global ticker, track target entry prices, and record Buy/Sell
+                      trades that immediately update your Wanaka net worth.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <%!-- How It Works --%>
         <section
           id="how-it-works"
@@ -423,7 +518,19 @@ defmodule PersonalFinancialWeb.HomeLive do
                       </div>
                       <div>
                         <p class="text-sm font-semibold text-slate-900 dark:text-white">
-                          {platform.name}
+                          <%= if platform.href do %>
+                            <a
+                              href={platform.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="inline-flex items-center gap-1 hover:text-brand-600 dark:hover:text-brand-400"
+                            >
+                              <span>{platform.name}</span>
+                              <.arrow_up_right_icon class="size-3.5" />
+                            </a>
+                          <% else %>
+                            {platform.name}
+                          <% end %>
                         </p>
                         <p class="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                           {platform.detail}
@@ -500,6 +607,14 @@ defmodule PersonalFinancialWeb.HomeLive do
                 {item.label}
               </a>
             <% end %>
+            <a
+              href={@equities_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="transition-colors hover:text-slate-900 dark:hover:text-white"
+            >
+              equities.wanaka.com.ar
+            </a>
             <.link
               navigate="/privacy"
               class="transition-colors hover:text-slate-900 dark:hover:text-white"
